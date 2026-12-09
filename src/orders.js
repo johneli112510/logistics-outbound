@@ -14,12 +14,12 @@ export const freeNumbers=`NOT EXISTS (SELECT 1 FROM shipments
   coalesce(nullif(json_extract(body,'$.invoiceNo'),''),'CI-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE OR
   coalesce(nullif(json_extract(body,'$.packingNo'),''),'PL-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE))`;
 export function remember(s,prior={}){
-  const sets=Object.fromEntries(['hs','origin','uom','shipper','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
+  const sets=Object.fromEntries(['hs','origin','uom','shipper','transportMode','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
   const add=(k,v)=>{if(v)sets[k].add(v)};
   add('shipper',s.shipper);add('hs',s.summaryHS);
   for(const l of s.lines)for(const k of ['hs','origin','uom'])add(k,l[k]);
   for(const t of s.trucks)for(const a of t.loads)add('uom',a.packUom);
-  for(const k of ['clearingFrom','clearingTo']){
+  for(const k of ['transportMode','clearingFrom','clearingTo']){
     add(k,s[k]);for(const t of s.trucks)add(k,t[k])
   }
   return Object.fromEntries(Object.entries(sets).map(([k,values])=>[k,[...values]]))
@@ -28,6 +28,8 @@ export async function catalog(db){
   // Select only distinct dropdown values. Include older rows created before catalogs existed.
   const query=`WITH values_used(kind,value) AS (
    SELECT category.key,entry.value FROM shipments,json_each(body,'$.choices') category,json_each(category.value) entry
+   UNION SELECT field.key,field.value FROM shipments,json_each(body) field WHERE field.key IN ('transportMode','clearingFrom','clearingTo')
+   UNION SELECT field.key,field.value FROM shipments,json_each(body,'$.trucks') truck,json_each(truck.value) field WHERE field.key IN ('transportMode','clearingFrom','clearingTo')
    UNION SELECT 'shipper',json_extract(body,'$.shipper') FROM shipments
    UNION SELECT 'hs',json_extract(body,'$.summaryHS') FROM shipments
    UNION SELECT field.key,field.value FROM shipments,json_each(body,'$.lines') item,json_each(item.value) field WHERE field.key IN ('hs','uom','origin')

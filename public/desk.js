@@ -6,10 +6,10 @@ import {esc,labels,docs,documentHTML} from './documents.js';
 const defaultShipper='Store Makers Interiors LLC\nDubai, United Arab Emirates\nTRN No. 100000327500003';
 let artwork=[],printLanguage='en';
 let choices={};let previewType=1,attestationPrinting=false;
-const choiceKey={hs:'hs',summaryHS:'hs',origin:'origin',uom:'uom',packUom:'uom',clearingFrom:'clearingFrom',clearingTo:'clearingTo'};
+const choiceKey={hs:'hs',summaryHS:'hs',origin:'origin',uom:'uom',packUom:'uom'};
 async function refreshChoices(){[choices,artwork]=await Promise.all([api('/choices'),api('/artwork')])}
-function suggested(k){return [...new Set([...(choices[k]||[]),...({shipper:[defaultShipper],origin:['UAE'],uom:['Pcs','set'],hs:['940360900001']}[k]||[])])]}
-function choiceLists(){return ['origin','uom','hs','clearingFrom','clearingTo'].map(k=>'<datalist id="choices-'+k+'">'+suggested(k).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>').join('')}
+function suggested(k){return [...new Set([...(choices[k]||[]),...({shipper:[defaultShipper],transportMode:['Road','Sea','Air','Rail','Multimodal'],origin:['UAE'],uom:['Pcs','set'],hs:['940360900001']}[k]||[])])]}
+function choiceLists(){return ['origin','uom','hs'].map(k=>'<datalist id="choices-'+k+'">'+suggested(k).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>').join('')}
 let s=null,rows=[],dirty=false,busy=false;
 const blankLine=()=>({ref:'',description:'',hs:'',origin:'',uom:'pcs',qty:1,price:0});
 Object.assign(labels,{descriptionAr:'Arabic item description',shipperAr:'Arabic shipper',consigneeAr:'Arabic consignee',destinationAr:'Arabic delivery address',customerAr:'Arabic invoice recipient',goodsAr:'Arabic goods description',termsAr:'Arabic delivery terms',originAr:'Arabic origin declaration',wordsAr:'Arabic amount in words (reviewed wording)',clearingFrom:'UAE clearing agent',clearingTo:'Destination clearing agent',transportMode:'Mode of transport',declared:'Declared unit value',foc:'Free of charge'});
@@ -25,6 +25,14 @@ async function api(path,method='GET',data){
  const r=await fetch('/api/shipments'+path,{method,headers:h,body});let val;try{val=await r.json()}catch{throw Error('Could not access Logistics Desk. Check your staff sign-in.')}if(!r.ok)throw Error(val.error||'Request failed');return val
 }
 function home(){app.innerHTML='<div class="bar"><div><h1>Outbound shipments</h1><span class="muted">Dispatch, truck tracking and delivery documents</span></div>'+btn('new','New order','',true)+'</div><section class="panel"><div class="scroll"><table><thead><tr><th>Customer order</th><th>Delivery</th><th>Date</th><th>Project</th><th>Status</th><th>Last update</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+btn('open',r.orderNo,r.id)+'</td><td>'+esc(r.delivery||1)+'</td><td>'+esc(r.dispatch||'—')+'</td><td>'+esc(r.project)+'</td><td><span class="tag">'+esc(r.stage)+'</span></td><td>'+esc(new Date(r.updated).toLocaleString())+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">Create your first outbound shipment to start tracking deliveries.</p>':'')+'</section>'}
+const receiptKeys=['transportMode','clearingFrom','clearingTo'];
+function receiptDropdown(k,truck,index){
+ const value=truck[k]||s[k]||'';
+ const values=[...new Set([...suggested(k),s[k],...s.trucks.map(t=>t[k])].filter(Boolean))];
+ return '<label>'+esc(labels[k])+'<select data-receipt-key="'+k+'" data-truck-index="'+index+'"><option value="">Select…</option>'+
+  values.map(v=>'<option value="'+esc(v)+'" '+(value===v?'selected':'')+'>'+esc(v)+'</option>').join('')+
+  '<option data-add-value>Add new…</option></select></label>';
+}
 function truck(t,i){
  const path='trucks.'+i+'.';
  const loads=t.loads.map((load,j)=>{
@@ -34,7 +42,7 @@ function truck(t,i){
   const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+grid(keys,part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
   return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+grid(keys,load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
- return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type'],t,path)+loads+'<div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+grid(['transportMode','clearingFrom','clearingTo'],{transportMode:s.transportMode,clearingFrom:s.clearingFrom,clearingTo:s.clearingTo,...t},path)+'</fieldset></details>' 
+ return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type'],t,path)+loads+'<div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
 function balance(){
  const packed=allocated(s);
@@ -108,7 +116,15 @@ async function printDoc(n,idx,clean=false){
 }
 app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description'].includes(key))summary.innerHTML=balance()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-app.addEventListener('change',async e=>{if(e.target.id==='print-group'){combined=e.target.value==='combined';return}if(e.target.hasAttribute('data-print-truck')){const i=Number(e.target.dataset.printTruck);if(e.target.checked)checkedTrucks.add(i);else checkedTrucks.delete(i);return}if(e.target.id==='print-language'){printLanguage=e.target.value;return}if(e.target.id==='shipper-choice'&&e.target.value!==''){s.shipper=suggested('shipper')[Number(e.target.value)];app.querySelector('[data-path="shipper"]').value=s.shipper;dirty=true;return}if(e.target.id!=='csv')return;try{const f=e.target.files[0];if(!f)return;if(f.size>450000)throw Error('CSV exceeds 450 KB');const imported=importLines(await f.text());if(s.lines.length===1&&!s.lines[0].ref&&!s.lines[0].description&&!s.trucks.length)s.lines=[];s.lines.push(...imported);dirty=true;render();notice(imported.length+' lines imported. Save the draft to keep them.')}catch(err){notice(err.message)}});
+app.addEventListener('change',async e=>{if(e.target.dataset.receiptKey){
+ const select=e.target,key=select.dataset.receiptKey,truck=s.trucks[Number(select.dataset.truckIndex)];
+ let value=select.value;
+ if(select.selectedOptions[0]?.hasAttribute('data-add-value')){
+   value=window.prompt('Enter '+labels[key])?.trim();
+   if(!value){render();return}
+ }
+ truck[key]=value;dirty=true;render();return
+}if(e.target.id==='print-group'){combined=e.target.value==='combined';return}if(e.target.hasAttribute('data-print-truck')){const i=Number(e.target.dataset.printTruck);if(e.target.checked)checkedTrucks.add(i);else checkedTrucks.delete(i);return}if(e.target.id==='print-language'){printLanguage=e.target.value;return}if(e.target.id==='shipper-choice'&&e.target.value!==''){s.shipper=suggested('shipper')[Number(e.target.value)];app.querySelector('[data-path="shipper"]').value=s.shipper;dirty=true;return}if(e.target.id!=='csv')return;try{const f=e.target.files[0];if(!f)return;if(f.size>450000)throw Error('CSV exceeds 450 KB');const imported=importLines(await f.text());if(s.lines.length===1&&!s.lines[0].ref&&!s.lines[0].description&&!s.trucks.length)s.lines=[];s.lines.push(...imported);dirty=true;render();notice(imported.length+' lines imported. Save the draft to keep them.')}catch(err){notice(err.message)}});
 async function run(fn){if(busy)return;busy=true;app.inert=true;notice('');try{await fn()}catch(e){notice(e.message)}finally{busy=false;app.inert=false}}
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;run(async()=>{const a=b.dataset.action,arg=b.dataset.arg,i=Number(arg);
  if(['back','reload'].includes(a)&&dirty&&!confirm('Discard unsaved changes?'))return;

@@ -77,9 +77,10 @@ test('Arabic forms and receipt freeze the selected staff signature while English
 });
 test('receipt copies shipping data and prints a single page with blank handover fields for each truck',async()=>{
  const api=client(fixture());
- const trucks=[{...order.trucks[0],driver:'Never print this driver',clearingFrom:'UAE Agent A',clearingTo:'Destination A'}, {plate:'Truck B',clearingFrom:'UAE Agent B',loads:[{line:0,qty:4}]}];
+ const trucks=[{...order.trucks[0],driver:'Never print this driver',transportMode:'Bonded road freight',clearingFrom:'UAE Agent A',clearingTo:'Destination A'}, {plate:'Truck B',clearingFrom:'UAE Agent B',loads:[{line:0,qty:4}]}];
  const saved=await api('','POST',{...order,trucks,consignee:'Shared Consignee'});
  assert.equal(saved.status,201);
+ assert.deepEqual((await api('/choices')).data.transportMode,['Bonded road freight']);
  assert.deepEqual((await api('/choices')).data.clearingFrom,['UAE Agent A','UAE Agent B']);
  const id='/'+saved.data.id;
  assert.equal((await api(id+'/issue','POST',undefined,1)).status,200);
