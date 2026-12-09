@@ -127,3 +127,11 @@ test('issue a consolidated subset and exclude the unchecked truck',async()=>{
  assert.match(sheets[offset+5],/Dubai-A, Dubai-C/);
  assert.equal(sheets[offset+4].match(/<svg /g).length,1);
 });
+test('startup distinguishes missing DB from missing POD',async()=>{
+ const env=fixture();delete env.POD;
+ const api=client(env);
+ assert.equal((await api('')).status,200);
+ assert.match((await api('/artwork')).data.error,/POD/);
+ delete env.DB;
+ assert.match((await api('')).data.error,/DB/);
+});

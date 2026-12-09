@@ -22,9 +22,10 @@ async function route(req,env){
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   const db=env.DB;
   const artworkPath='/api/shipments/artwork';
-  if(p===artworkPath)return artwork(req,env.POD);
+  if(p===artworkPath){check(env.POD,'The Worker is missing its POD bucket binding.',503);return artwork(req,env.POD)}
   if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
 
+  check(db,'The Worker is missing its DB database binding.',503);
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
     const rows=await db.prepare("SELECT id,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments ORDER BY updated DESC").all();return json(rows.results)
@@ -82,6 +83,11 @@ async function route(req,env){
   return json({...s,revision:row.revision+1})
 }
 export default {async fetch(req,env){
- let res;try{res=await route(req,env)}catch(e){res=json({error:e.status?e.message:'Service unavailable. Check bindings and database setup.'},e.status||500)}
+ let res;try{res=await route(req,env)}catch(e){const path=new URL(req.url).pathname;
+ if(!e.status)console.error('Logistics request failed',req.method,path,e.name,e.message);
+ const message=path==='/api/shipments'&&req.method==='GET'?'Shipment list unavailable. Check the DB binding and the shipments table.':
+ path==='/api/shipments/choices'?'Saved choices could not be read from the database.':
+ path==='/api/shipments/artwork'?'The artwork bucket request failed. Check the POD binding.':'Service unavailable. Check Worker logs.';
+ res=json({error:e.status?e.message:message},e.status||500)}
  const out=new Response(res.body,res);out.headers.set('Cache-Control','private, no-store');out.headers.set('X-Content-Type-Options','nosniff');out.headers.set('Referrer-Policy','same-origin');out.headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");return out
 }};

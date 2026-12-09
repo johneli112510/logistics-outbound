@@ -7,7 +7,15 @@ const defaultShipper='Store Makers Interiors LLC\nDubai, United Arab Emirates\nT
 let artwork=[],printLanguage='en';
 let choices={};let previewType=1,attestationPrinting=false;
 const choiceKey={hs:'hs',summaryHS:'hs',origin:'origin',uom:'uom',packUom:'uom'};
-async function refreshChoices(){[choices,artwork]=await Promise.all([api('/choices'),api('/artwork')])}
+let lookupWarning='';
+async function refreshChoices(){
+ const [saved,images]=await Promise.allSettled([api('/choices'),api('/artwork')]);
+ if(saved.status==='fulfilled')choices=saved.value;
+ if(images.status==='fulfilled')artwork=images.value;
+ lookupWarning=[saved.status==='rejected'?'Saved dropdown choices: '+saved.reason.message:'',
+   images.status==='rejected'?'Artwork list: '+images.reason.message:''].filter(Boolean).join(' ');
+ notice('');
+}
 function suggested(k){return [...new Set([...(choices[k]||[]),...({shipper:[defaultShipper],transportMode:['Road','Sea','Air','Rail','Multimodal'],origin:['UAE'],uom:['Pcs','set'],hs:['940360900001']}[k]||[])])]}
 function choiceLists(){return ['origin','uom','hs'].map(k=>'<datalist id="choices-'+k+'">'+suggested(k).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>').join('')}
 let s=null,rows=[],dirty=false,busy=false;
@@ -18,7 +26,7 @@ const btn=(a,title,data='',primary=false)=>'<button type="button" data-action="'
 const options=(vals,v)=>vals.map(x=>'<option '+(String(x)===String(v)?'selected':'')+'>'+esc(x)+'</option>').join('');
 const field=(k,v,path=k)=>k==='shipper'?'<label>Saved shipper<select id="shipper-choice"><option value="">Select a saved shipper</option>'+suggested('shipper').map((item,index)=>'<option value="'+index+'">'+esc(item.replaceAll('\n',' · '))+'</option>').join('')+'</select></label><label>Shipper and address<textarea data-path="shipper" rows="4">'+esc(v)+'</textarea></label>':'<label>'+esc(labels[k]||k)+(['consignee','shipper'].includes(k)?'<textarea data-path="'+path+'" rows="4">'+esc(v)+'</textarea>':k==='kind'?'<select data-path="'+path+'">'+options(['Local','Export','FOC sample'],v)+'</select>':'<input '+(choiceKey[k]?'list="choices-'+choiceKey[k]+'" ':'')+(['dispatch','eta','orderDate','issued'].includes(k)?'type="date" ':'')+'data-path="'+path+'" value="'+esc(v)+'">')+'</label>';
 const grid=(keys,o,p='')=>'<div class="grid">'+keys.map(k=>field(k,o[k],p+k)).join('')+'</div>';
-function notice(t){msg.className=t?'note':'';msg.textContent=t}
+function notice(t){msg.textContent=[t,lookupWarning].filter(Boolean).join(' ');msg.className=msg.textContent?'note':''}
 async function api(path,method='GET',data){
  const h={'X-Logistics-Request':'1'};if(s?.revision)h['If-Match']=String(s.revision);
  let body;if(data instanceof FormData)body=data;else if(data){h['Content-Type']='application/json';body=JSON.stringify(data)}
@@ -189,4 +197,4 @@ preview.querySelector('#attest').addEventListener('click',async e=>{
 preview.querySelector('#close-preview').addEventListener('click',()=>preview.close());
 window.addEventListener('afterprint',()=>{attestationPrinting=false});
 preview.addEventListener('close',()=>{attestationPrinting=false;preview.querySelector('.preview-pages').replaceChildren();paper.replaceChildren()});
-run(async()=>{rows=await api('');await refreshChoices();render()});
+run(async()=>{rows=await api('');render()});
