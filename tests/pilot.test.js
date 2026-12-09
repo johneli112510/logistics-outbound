@@ -49,3 +49,12 @@ test('Store Makers forms preserve approved line rounding, pallet totals and page
  assert.match(bill,/VAT 0%/);assert.match(bill,/Commercial Invoice No. 770-TEST/);assert.match(pack,/Gross weight: 172 kg/);assert.match(pack,/05A_F/);assert.equal(pack.split('>ME-01<').length,2);
  s.lines=Array.from({length:110},()=>l);const long=documentHTML(s,2),pages=(long.match(/<svg /g)||[]).length;assert.ok(pages>1);assert.ok(long.includes('Page '+pages+'/'+pages));assert.equal((long.match(/COMPANY STAMP:/g)||[]).length,1)
 });
+import {draft,dispatch} from '../src/model.js';
+test('multipart allocation survives draft round-trip and dispatch; two pallets share one packing quantity and invoice line',()=>{
+ const input={orderNo:'EXAMPLE',project:'Shop',customer:'Client',destination:'Site',dispatch:'2026-12-09',kind:'Export',currency:'AED',vatRate:'0',lines:[{ref:'1.3',description:'Display Unit 3',hs:'940360900001',origin:'UAE',qty:1,uom:'Pcs',price:61976.52}],trucks:[{plate:'A',driver:'Driver',loads:[{line:0,qty:1,packUom:'set',drawing:'102_F',pallet:'ME-03',dimensions:'2550x1100x1500H',netKg:'259',grossKg:'348',parts:[{drawing:'102_F',pallet:'ME-04',dimensions:'1050x800x1400H',netKg:'138',grossKg:'219'}]}]}]};
+ const s={...draft(JSON.parse(JSON.stringify(draft(input)))),stage:'Draft'};
+ let p=documentHTML(s,1);assert.match(p,/DRAFT PREVIEW/);assert.equal(p.split('>1.3<').length-1,2);assert.equal(p.split('>set<').length-1,1);assert.match(p,/Gross weight: 567 kg/);assert.match(p,/Net weight: 397 kg/);
+ dispatch(s);p=documentHTML(s,1);const i=documentHTML(s,2);
+ assert.doesNotMatch(p,/DRAFT PREVIEW/);assert.equal(i.split('>1.3<').length-1,1);assert.match(i,/61,976.52/);assert.match(i,/>Pcs</);
+ assert.match(p,/ME-03/);assert.match(p,/ME-04/);assert.match(documentHTML(s,0,0),/ME-04/);
+});

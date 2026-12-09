@@ -1,3 +1,4 @@
+import {physicalParts,packingBlocks} from './packing.js';
 const logo='/company-logo.jpg',footer='/company-footer.jpg';
 
 const width=595.28,height=841.89;
@@ -34,7 +35,7 @@ const block=(x,y,lines,size=8,bold=false,step=10)=>lines.map((v,i)=>text(x,y+i*s
 function palletGroups(s){
  return s.trucks.flatMap(t=>{
   const groups=new Map();
-  for(const a of t.loads){const key=a.pallet||Symbol();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
+  for(const a of t.loads.flatMap(physicalParts)){const key=a.pallet||Symbol();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
   return [...groups.values()]
  })
 }
@@ -119,14 +120,28 @@ export function companyForm(s,invoice){
    ensure(row.h);body+=drawRow(x,y,widths,row,false);y+=row.h
   })
  }else{
-  for(const g of groups){
-   const summary=[g[0].pallet,[...new Set(g.map(a=>a.dimensions).filter(Boolean))].join(' / '),kg(g,'netKg'),kg(g,'grossKg')];
-   const rows=g.map(a=>{const l=s.lines[a.line];return cells([l.ref,l.hs,l.origin,l.description,a.qty,a.packUom||l.uom,a.drawing,...summary],widths)});
+  for(const truck of s.trucks)for(const group of packingBlocks(truck)){
+   const parts=group.rows.map(entry=>entry.part);
+   const shared=[parts[0].pallet,[...new Set(parts.map(p=>p.dimensions).filter(Boolean))].join(' / '),kg(parts,'netKg'),kg(parts,'grossKg')];
+   const rows=group.rows.map(({load,part})=>{
+    const l=s.lines[load.line];
+    const pack=group.multipart?[part.pallet,part.dimensions,part.netKg,part.grossKg]:shared;
+    return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,load.qty,load.packUom||l.uom,part.drawing,...pack],widths)
+   });
+   const columns=group.multipart?[4,5]:[7,8,9,10];
+   const groupHeight=rows.reduce((sum,row)=>sum+row.h,0);
+   if(group.multipart && groupHeight<400)ensure(groupHeight);
    for(let i=0;i<rows.length;){
     ensure(rows[i].h);let end=i+1,h=rows[i].h;
     while(end<rows.length&&y+h+rows[end].h<=745){h+=rows[end].h;end++}
-    for(let j=i;j<end;j++){const merges={};for(let k=7;k<=10;k++)merges[k]=j===i?h:0;
-     body+=drawRow(x,y,widths,rows[j],false,merges);y+=rows[j].h}
+    for(let j=i;j<end;j++){
+     const merges={};
+     for(const k of columns){
+      merges[k]=j===i?h:0;
+      if(group.multipart&&i>0)rows[j].lines[k]=[k===4?'cont.':''];
+     }
+     body+=drawRow(x,y,widths,rows[j],false,merges);y+=rows[j].h
+    }
     i=end
    }
   }
@@ -142,5 +157,5 @@ export function companyForm(s,invoice){
  y+=invoice?46:22;const signH=invoice?59:46;
  body+=box(x,y,full/2,signH)+box(x+full/2,y,full/2,signH)+text(x+5,y+10,'COMPANY STAMP:',9,true)+text(x+full/2+5,y+10,'SIGNATURE:',9,true);
  finish();
- return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))+picture(footer,45,invoice?769:782,505,59)+'</svg>').join('')
+ return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+picture(footer,45,invoice?769:782,505,59)+'</svg>').join('')
 }

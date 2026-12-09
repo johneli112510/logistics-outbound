@@ -19,7 +19,13 @@ export function draft(input){
   if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
   s.lines=input.lines.map(o=>{const l=clean(o,lineFields);required(l.description,'Description');required(l.ref,'Reference');required(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,2,99999999,'approved line amount');l.qty=decimal(o.qty,3,100000,'quantity');check(l.qty>0,'Quantity must be positive');l.price=decimal(o.price,2,1000000,'unit price');return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
-  s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);required(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=decimal(a.qty,3,100000,'load quantity');check(p.qty>0,'Load quantity must be positive');return p});return t});
+  s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);required(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=decimal(a.qty,3,100000,'load quantity');check(p.qty>0,'Load quantity must be positive');
+    const parts=a.parts??[];
+    check(Array.isArray(parts)&&parts.length<=100,'Use up to 100 additional parts per allocation');
+    p.parts=parts.map(part=>clean(part,['drawing','pallet','dimensions','netKg','grossKg','partDescription']));
+    p.partDescription=field(a.partDescription??'');
+    for(const part of [p,...p.parts])for(const k of ['netKg','grossKg'])if(part[k])decimal(part[k],3,99999999,'weight in kg');
+    return p});return t});
   check(new Set(s.trucks.map(t=>t.plate.toUpperCase())).size===s.trucks.length,'Duplicate vehicle number');
   const used=allocations(s);s.lines.forEach((l,i)=>check(used[i]<=Math.round(l.qty*1000),'Over-allocation for '+l.ref));
   return s
