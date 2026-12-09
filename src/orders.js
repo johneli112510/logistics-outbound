@@ -1,6 +1,7 @@
 import {check,draft} from './model.js';
 import {remainingLines} from '../public/delivery.js';
-import {companyForm} from '../public/forms.js';
+import {artworkURL,artworkFields} from './artwork.js';
+import {companyForm,receipt} from '../public/forms.js';
 
 export function numbers(s){
   const suffix=s.delivery>1?'-'+s.delivery:'';
@@ -56,7 +57,7 @@ export async function nextDelivery(db,s,now){
   const key='@delivery/'+s.id;
   const find=()=>db.prepare('SELECT body,revision FROM shipments WHERE order_no=?').bind(key).first();
   const previous=await find();if(previous)return {...JSON.parse(previous.body),revision:previous.revision};
-  const next={...s,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null};
+  const next={...s,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
   if(await insert(db,next,key,now))return {...next,revision:1};
   const raced=await find();if(raced)return {...JSON.parse(raced.body),revision:raced.revision};
   // A user may have previously assigned the suggested number to a different delivery.
@@ -68,7 +69,18 @@ export async function archive(s,env,now){
   check(s.trucks.some(t=>t.loads.length),'Pack at least one item before issuing');
   const key='issued/'+s.id+'/'+crypto.randomUUID()+'.json';
   const copy={...s,stage:'Issued'};
-  const sheets=[companyForm(copy,false),companyForm(copy,true)];
+  const sheets=['en','ar'].flatMap(lang=>[companyForm(copy,false,lang),companyForm(copy,true,lang),receipt(copy,lang)]);
+  for(const field of artworkFields){
+    if(!copy[field])continue;
+    const path=artworkURL(copy[field]);check(path&&copy[field].split('/')[1]===field,'Invalid artwork selection');
+    const file=await env.POD.get(copy[field]);check(file,'Selected artwork unavailable',400);
+    const bytes=new Uint8Array(await new Response(file.body).arrayBuffer());
+    let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    const type=path.endsWith('.png')?'png':'jpeg';
+    for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll('"'+path+'"','"data:image/'+type+';base64,'+btoa(binary)+'"');
+  }
+  // Keep the first two slots compatible with earlier print clients.
+  const englishReceipt=sheets.splice(2,1)[0];sheets.push(englishReceipt);
   for(const name of ['logo','footer']){
     const path='/company-'+name+'.jpg';
     const image=await env.ASSETS.fetch(new Request('https://assets.local'+path));

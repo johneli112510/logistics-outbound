@@ -32,7 +32,7 @@ test('two dated deliveries, partial value, FOC, snapshots, duplicates, retry, ba
  assert.match(html,/Six hundred twenty-nine UAE dirhams and ninety-nine fils only/);
  assert.match(html,/DRAFT PREVIEW/);assert.doesNotMatch(companyForm({...a,stage:'Print'},true),/DRAFT PREVIEW/);
  assert.equal((await api(url+'/issue','POST',undefined,1)).status,200);
- const original=(await api(url+'/documents')).data;assert.equal(original.length,2);assert.doesNotMatch(original[1],/DRAFT PREVIEW/);
+ const original=(await api(url+'/documents')).data;assert.equal(original.length,6);assert.doesNotMatch(original[1],/DRAFT PREVIEW/);
  assert.match(original[1],/data:image\/jpeg;base64,/);assert.equal((await api(url,'PUT',a,2)).status,409);
  const {data:b}=await api(url+'/next','POST');assert.equal(b.lines.length,1);assert.equal(b.lines[0].qty,4);assert.equal(b.lines[0].orderedQty,10);assert.equal(b.lines[0].netAmount,'400.00');
  assert.equal(b.orderNo,a.orderNo);assert.notEqual(b.invoiceNo,a.invoiceNo);assert.notEqual(b.packingNo,a.packingNo);
@@ -56,4 +56,22 @@ test('amount in words uses printed cents and currency',()=>{
  assert.equal(amountWords(6310612,'AED'),'Sixty-three thousand one hundred six UAE dirhams and twelve fils only');
  assert.equal(amountWords(101,'USD'),'One US dollar and one cent only');
  assert.equal(amountWords(0,'AED'),'Zero UAE dirhams only');assert.match(amountWords(1050,'SAR'),/Ten SAR and 50\/100 only/)
+});
+test('Arabic forms and receipt freeze the selected staff signature while English remains available',async()=>{
+ const env=fixture(),api=client(env);
+ const headers={Authorization:'Basic '+btoa('tester:local-test-only-password-123'),Origin:base,'X-Logistics-Request':'1'};
+ const path=base+prefix+'/artwork?kind=signatureImage&name=Test%20Signatory';
+ const bytes=new Uint8Array([255,216,255,0,1,2,3,4,5]);
+ const upload=await worker.fetch(new Request(path,{headers,method:'POST',body:bytes}),env);
+ assert.equal(upload.status,201);const image=await upload.json();
+ assert.equal((await api('/artwork')).data[0].name,'Test Signatory');
+ assert.equal((await worker.fetch(new Request(base+prefix+'/'+image.key),env)).status,401);
+ const created=await api('','POST',{...order,orderNo:'AR-123',signatureImage:image.key,consigneeAr:'شركة الاختبار',wordsAr:'ستمائة درهم',lines:[{...line,descriptionAr:'خزانة'},sample]});
+ assert.equal(created.status,201);
+ assert.equal((await api('/'+created.data.id+'/issue','POST',undefined,1)).status,200);
+ const archived=(await api('/'+created.data.id+'/documents')).data;
+ assert.match(archived[0],/Packing List/);assert.match(archived[2],/قائمة التعبئة/);assert.match(archived[3],/الفاتورة التجارية/);
+ assert.match(archived[3],/شركة الاختبار/);assert.match(archived[3],/خزانة/);assert.match(archived[3],/ستمائة درهم/);
+ assert.match(archived[4],/إيصال التسليم/);assert.match(archived[5],/DELIVERY RECEIPT/);
+ for(const doc of archived)assert.match(doc,/data:image\/jpeg;base64,\/9j\/AAECAwQF/);
 });

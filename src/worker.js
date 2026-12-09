@@ -1,3 +1,4 @@
+import {artwork} from './artwork.js';
 import {numbers,freeNumbers,catalog,edited,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
@@ -20,6 +21,10 @@ async function route(req,env){
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   const db=env.DB;
+  const artworkPath='/api/shipments/artwork';
+  if(p===artworkPath)return artwork(req,env.POD);
+  if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
+
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
     const rows=await db.prepare("SELECT id,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments ORDER BY updated DESC").all();return json(rows.results)
