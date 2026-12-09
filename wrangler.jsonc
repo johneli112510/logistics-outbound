@@ -1,0 +1,8 @@
+{
+  "name": "logistics-outbound",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "logistics-outbound-db", "database_id": "PASTE_YOUR_D1_DATABASE_ID_HERE" }],
+  "r2_buckets": [{ "binding": "POD", "bucket_name": "logistics-outbound-pod" }]
+}

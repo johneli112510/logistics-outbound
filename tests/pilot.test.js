@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import {importLines} from '../public/csv.js';
+import {fixture} from './fixture.js';
+const base='https://local.test', path='/api/shipments',auth='Basic '+btoa('tester:local-test-only-password-123');
+test('CSV accepts quoted commas, protects leading zeroes and rejects broken rows',()=>{
+ const header='ref,description,hs,origin,uom,qty,price\r\n';
+ assert.equal(importLines(header+'01,"a,b",002,AE,pcs,2,3')[0].hs,'002');
+ assert.throws(()=>importLines(header+'a,b,c'));assert.throws(()=>importLines(header+'a,"open'))
+});
+test('authenticated order, conflicts, allocations, dispatch, proof and closure',async()=>{
+ const env=fixture();
+ async function call(url,method='GET',body,rev,overrides={}){const headers={Authorization:auth,Origin:base,'X-Logistics-Request':'1',...overrides};if(rev)headers['If-Match']=String(rev);return worker.fetch(new Request(base+url,{method,headers,body:body instanceof FormData?body:JSON.stringify(body)}),env)}
+ assert.equal((await call('/', 'GET',undefined,0,{Authorization:''})).status,401);
+ const order={orderNo:'T-1',project:'Pilot',customer:'Example',kind:'Export',currency:'AED',dispatch:'2026-12-09',destination:'Test',lines:[{ref:'01',description:'counter',uom:'pcs',qty:10,price:25}],trucks:[{plate:'A',driver:'First',loads:[{line:0,qty:6}]},{plate:'B',driver:'Second',loads:[{line:0,qty:3}]}]};
+ assert.equal((await call(path,'POST',order,0,{Origin:'https://other.test'})).status,403);
+ const created=await call(path,'POST',order);assert.equal(created.status,201);const s=await created.json(),url=path+'/'+s.id;
+ assert.equal((await call(path,'POST',order)).status,409);
+ assert.equal((await call(url+'/dispatch','POST',undefined,1)).status,400);
+ order.trucks[1].loads[0].qty=5;assert.equal((await call(url,'PUT',order,1)).status,400);
+ order.trucks[1].loads[0].qty=4;assert.equal((await call(url,'PUT',order,1)).status,200);
+ assert.equal((await call(url,'PUT',order,1)).status,409);assert.equal((await call(url+'/dispatch','POST',undefined,2)).status,200);
+ assert.equal((await call(url,'PUT',order,3)).status,409);
+ const data=new FormData();data.set('status','Delivered');data.set('note','Received at site');
+ assert.equal((await call(url+'/events/0','POST',data,3)).status,400);
+ data.set('proof',new Blob(['%PDF-1.4 test']), 'proof.pdf');
+ const first=await(await call(url+'/events/0','POST',data,3)).json();assert.equal(first.stage,'In transit');assert.equal(first.trucks[1].status,'Dispatched');
+ assert.equal((await call(url+'/events/0','POST',data,4)).status,409);
+ const done=await(await call(url+'/events/1','POST',data,4)).json();assert.equal(done.stage,'Delivered');assert.equal(done.events.length,3);assert.equal(done.events[2].actor,'tester');
+ assert.equal((await call(url+'/pod/0','GET',undefined,0,{Authorization:''})).status,401);
+ assert.equal(await(await call(url+'/pod/0')).text(),'%PDF-1.4 test');
+ assert.equal((await(await call(path)).json())[0].stage,'Delivered')
+});
+import {documentHTML} from '../public/documents.js';
+test('three document layouts use saved quantities, escaped text, stable references and rounded currency',()=>{
+ const s={id:'1234',orderNo:'DEMO',currency:'AED',lines:[{ref:'A',description:'<Sample>',qty:10,price:125.5},{ref:'B',qty:4,price:200}],trucks:[{plate:'Truck-A',loads:[{line:0,qty:10,pallet:'P1'}]},{plate:'Truck-B',loads:[{line:1,qty:4,pallet:'P2'}]}]};
+ const a=documentHTML(s,0,0),p=documentHTML(s,1),i=documentHTML(s,2);
+ assert.match(a,/LL-DEMO-1/);assert.doesNotMatch(a,/Truck-B/);assert.match(a,/&lt;Sample&gt;/);
+ assert.match(p,/PL-DEMO/);assert.match(p,/2 identified/);assert.doesNotMatch(p,/125.50/);
+ assert.match(i,/CI-DEMO/);assert.match(i,/Total AED 2055.00/)
+});
