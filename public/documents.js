@@ -1,7 +1,10 @@
+import {companyForm} from './forms.js';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const labels={orderNo:'Customer order number',projectCode:'Customer order code / project number',project:'Project name',manager:'Project manager',customer:'Invoice to / customer',shipper:'Shipper and address',consignee:'Consignee and address',destination:'Delivery address',contact:'Delivery contact',terms:'Delivery terms',payment:'Payment terms',dispatch:'Dispatch date',eta:'Expected arrival',currency:'Currency',kind:'Shipment type',originals:'Original documents held / outstanding',goods:'Goods / services',po:'Customer PO',plate:'Vehicle number',driver:'Driver name',phone:'Driver contact',type:'Vehicle type',ref:'BOQ ref.',hs:'HS code',origin:'Origin',description:'Description',qty:'Quantity',uom:'UOM',price:'Unit price',pallet:'Pallet no.',dimensions:'Dimensions (mm)',netKg:'Net kg for load',grossKg:'Gross kg for load'};
+Object.assign(labels,{packUom:'Packing UOM (optional)',invoiceLPO:'Invoice LPO override',invoiceNo:'Commercial invoice number',packingNo:'Packing list number',clientNo:'Client code',orderDate:'LPO date',issued:'Document issue date',summaryHS:'Summary HS code',pieces:'Number / type of packing pieces',originText:'Origin declaration (approved wording)',vatRate:'VAT rate (%)',drawing:'Drawing number',netAmount:'Approved line total before VAT (optional)'});
 export const docs=['Loading list','Packing list','Commercial invoice'];
 export function documentHTML(s,n,idx){
+ if(n===1||n===2)return companyForm(s,n===2);
  const invoice=n===2, trucks=idx==null?s.trucks:[s.trucks[idx]],short=s.orderNo;
  const heads=invoice?['Ref.','HS code','Origin','Description','Qty','UOM','Unit price','Amount']:['Truck','Ref.','HS code','Origin','Description','Qty','UOM','Pallet','Dimensions (mm)','Net kg','Gross kg'];
  let total=0;

@@ -1,0 +1,146 @@
+const logo='/company-logo.jpg',footer='/company-footer.jpg';
+
+const width=595.28,height=841.89;
+const xml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const money=c=>(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const date=v=>v?String(v).split('-').reverse().join('/'):'';
+const line=(x,y,x2,y2)=>'<line x1="'+x+'" y1="'+y+'" x2="'+x2+'" y2="'+y2+'" stroke="black" stroke-width=".55"/>';
+const box=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="black" stroke-width=".55"/>';
+const text=(x,y,value,size=8,bold=false,align='start')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+(bold?'bold':'normal')+'" text-anchor="'+align+'">'+xml(value)+'</text>';
+const picture=(url,x,y,w,h)=>'<image x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+url+'" xlink:href="'+url+'"/>';
+let context,art;
+export function readyArtwork(){
+ return art??=Promise.all([logo,footer].map(src=>{const im=new Image();im.src=src;return im.decode()}))
+}
+function measure(v,size,bold){
+ if(typeof document==='undefined')return Array.from(v).reduce((n,c)=>n+(/[il., ]/.test(c)?.28:/[WM]/.test(c)?.91:.57),0)*size;
+ context??=document.createElement('canvas').getContext('2d');
+ context.font=(bold?'bold ':'')+size+'px Arial';return context.measureText(v).width
+}
+function wrap(value,max,size=8,bold=false){
+ const out=[];
+ for(const paragraph of String(value??'').split(/\r?\n/)){
+  let current='';
+  for(const word of paragraph.trim().split(/\s+/)){
+   if(current&&measure(current+' '+word,size,bold)>max){out.push(current);current=''}
+   if(current)current+=' ';
+   for(const c of word){if(current&&measure(current+c,size,bold)>max){out.push(current);current=''}current+=c}
+  }
+  out.push(current)
+ }
+ return out
+}
+const block=(x,y,lines,size=8,bold=false,step=10)=>lines.map((v,i)=>text(x,y+i*step,v,size,bold)).join('');
+function palletGroups(s){
+ return s.trucks.flatMap(t=>{
+  const groups=new Map();
+  for(const a of t.loads){const key=a.pallet||Symbol();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
+  return [...groups.values()]
+ })
+}
+function kg(rows,k){
+ const values=rows.map(a=>a[k]).filter(v=>v!=null&&String(v).trim()!=='');
+ if(!values.length||values.some(v=>!/^\d+(?:\.\d+)?$/.test(String(v).trim())))return '';
+ return String(Math.round(values.reduce((n,v)=>n+Number(v),0)*1000)/1000)
+}
+function details(s,invoice,groups){
+ const loads=groups.flat(),count=groups.filter(g=>g[0].pallet).length;
+ const totals=s.lines.map(l=>l.netAmount!==''&&l.netAmount!=null?Math.round(Number(l.netAmount)*100):Math.round(Math.round(Number(l.price)*100)*Math.round(Number(l.qty)*1000)/1000));
+ const subtotal=totals.reduce((a,b)=>a+b,0),hasVAT=s.vatRate!=null&&s.vatRate!=='',vat=Math.round(subtotal*Number(s.vatRate||0)/100);
+ return {count,net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
+  title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
+}
+function heading(s,d,invoice,continued){
+ let html=picture(logo,413,invoice?18:0,181,invoice?76:73);
+ let y=invoice?102:85;
+ if(!continued){
+  const left=wrap([s.consignee,s.contact].filter(Boolean).join('\n'),253,9,true);
+  const right=wrap(s.shipper||'Store Makers Interiors LLC\nDubai, United Arab Emirates\nTRN No. 100000327500003',196,9);
+  html+=text(71,y,'Consignee:',9,true)+text(340,y,'Shipper:',9,true)+block(71,y+10,left,9,true)+block(340,y+12,right,9,false,12);
+  y=Math.max(invoice?177:158,y+Math.max(left.length*10,right.length*12)+28)
+ }
+ const title=wrap(d.title,247,11,true);
+ html+=block(71,y,title,11,true,13)+text(322,y,'Dubai, at '+date(s.issued||s.dispatch),10,true)+'@@PAGE@@';
+ const pageY=y;y+=13*(title.length-1)+4;html+=line(71,y,535,y);y+=11;
+ if(continued)return {html,y:y+5,pageY};
+ const pair=(label,v,rightLabel,rightVal)=>{
+  const a=wrap(v,rightLabel?202:387),b=rightLabel?wrap(rightVal,138):[];
+  html+=text(71,y,label)+block(142,y,a)+ (rightLabel?text(353,y,rightLabel)+block(389,y,b):'');
+  y+=12+10*(Math.max(a.length,b.length)-1)
+ };
+ pair('LPO:',invoice?s.invoiceLPO||s.po:s.po,'Client:',s.clientNo);pair('Date:',date(s.orderDate),'Project:',s.orderNo);
+ pair('Project:',[s.projectCode,s.project].filter(Boolean).join(' '));pair('Invoice to:',s.customer);
+ pair('Delivery Address:',s.destination);pair('Delivery terms:',s.terms);pair('Goods/Services:',s.goods);
+ if(invoice){y+=15;html+=text(71,y,'Invoice amount in '+s.currency+':',10,true)+text(319,y,money(d.total),12,true);y+=4}
+ else y+=4;
+ html+=line(71,y,535,y);y+=invoice?22:14;
+ const declaration=wrap(s.originText,459,9);html+=block(71,y,declaration,9);y+=12+10*(declaration.length-1);
+ html+=text(71,y,'Gross weight: '+(d.gross?d.gross+' kg':''),9)+text(298,y,'Net weight: '+(d.net?d.net+' kg':''),9);y+=12;
+ const pieces=wrap('number/type of packing pieces: '+(s.pieces||(d.count?d.count+' pallets':'')),219,9);
+ const hs=wrap('HS Code: '+(s.summaryHS||''),228,9);
+ html+=block(71,y,pieces,9)+block(298,y,hs,9);y+=(invoice?11:6)+10*(Math.max(pieces.length,hs.length)-1);
+ return {html,y,pageY}
+}
+function cells(values,widths,header=false){
+ const lines=values.map((v,i)=>wrap(v,widths[i]-4,8,header));
+ return {lines,h:Math.max(header?22:14,Math.max(...lines.map(a=>a.length))*9+4)}
+}
+function drawRow(x,y,widths,row,header,merges){
+ let html='';
+ for(let i=0;i<widths.length;i++){
+  const w=widths[i],merged=merges?.[i];
+  if(merged!==0){
+   const h=merged||row.h,values=row.lines[i],start=y+(h-values.length*9)/2+7;
+   html+=box(x,y,w,h);
+   const align=!header&&i===3?'start':!header&&widths.length===8&&i>=6?'end':'middle';
+   const position=align==='start'?x+3:align==='end'?x+w-3:x+w/2;
+   for(let j=0;j<values.length;j++) html+=text(position,start+j*9,values[j],8,header,align)
+  }
+  x+=w
+ }
+ return html
+}
+export function companyForm(s,invoice){
+ const groups=palletGroups(s),d=details(s,invoice,groups),x=invoice?74:71;
+ const widths=invoice?[26,69,54,106,35,30,71,71]:[26,69,42,77,24,29,34,40,72,30,30];
+ const full=widths.reduce((a,b)=>a+b,0),headers=['Ref.','HS Code','Country of Origin','Description','Qty','UOM',...(invoice?['Unit Price\n('+s.currency+')','Total Price\n('+s.currency+')']:['Dwg No.','Pallet No.','Dimension (mm)','Net (kgs)','Gross (kgs)'])];
+ const head=cells(headers,widths,true),pages=[];
+ let body,y,pageY;
+ function start(){
+  const h=heading(s,d,invoice,pages.length>0);body=h.html;pageY=h.pageY;y=h.y;
+  body+=drawRow(x,y,widths,head,true);y+=head.h
+ }
+ function finish(){pages.push({body,pageY})}
+ function ensure(h){if(y+h>745){finish();start()}}
+ start();
+ if(invoice){
+  s.lines.forEach((l,i)=>{
+   const row=cells([l.ref,l.hs,l.origin,l.description,l.qty,l.uom,money(Math.round(l.price*100)),money(d.totals[i])],widths);
+   ensure(row.h);body+=drawRow(x,y,widths,row,false);y+=row.h
+  })
+ }else{
+  for(const g of groups){
+   const summary=[g[0].pallet,[...new Set(g.map(a=>a.dimensions).filter(Boolean))].join(' / '),kg(g,'netKg'),kg(g,'grossKg')];
+   const rows=g.map(a=>{const l=s.lines[a.line];return cells([l.ref,l.hs,l.origin,l.description,a.qty,a.packUom||l.uom,a.drawing,...summary],widths)});
+   for(let i=0;i<rows.length;){
+    ensure(rows[i].h);let end=i+1,h=rows[i].h;
+    while(end<rows.length&&y+h+rows[end].h<=745){h+=rows[end].h;end++}
+    for(let j=i;j<end;j++){const merges={};for(let k=7;k<=10;k++)merges[k]=j===i?h:0;
+     body+=drawRow(x,y,widths,rows[j],false,merges);y+=rows[j].h}
+    i=end
+   }
+  }
+ }
+ ensure(invoice?144:95);
+ if(invoice){
+  const sums=[['Sub Total Amount:',money(d.subtotal)],[d.hasVAT?'VAT '+s.vatRate+'%:':'VAT:',d.hasVAT?money(d.vat):''],['Total Amount in '+s.currency+':',money(d.total)]];
+  for(const [label,v] of sums){body+=box(x,y,full-71,14)+box(x+full-71,y,71,14)+text(x+5,y+10,label,8,true)+text(x+full-4,y+10,v,8,true,'end');y+=14}
+ }else{
+  const w=[widths.slice(0,8).reduce((a,b)=>a+b,0),...widths.slice(8)];
+  const total=cells(['',d.count+' Pallets',d.net,d.gross],w);body+=drawRow(x,y,w,total,true);y+=total.h
+ }
+ y+=invoice?46:22;const signH=invoice?59:46;
+ body+=box(x,y,full/2,signH)+box(x+full/2,y,full/2,signH)+text(x+5,y+10,'COMPANY STAMP:',9,true)+text(x+full/2+5,y+10,'SIGNATURE:',9,true);
+ finish();
+ return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))+picture(footer,45,invoice?769:782,505,59)+'</svg>').join('')
+}

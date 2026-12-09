@@ -4,19 +4,20 @@ function required(v,label){const s=field(v);check(s,label+' is required');return
 function decimal(v,places,max,label){
   const s=String(v);check(new RegExp('^\\d{1,8}(\\.\\d{1,'+places+'})?$').test(s)&&Number(s)<=max,'Invalid '+label);return Number(s)
 }
-export const headers=['orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','dispatch','eta','currency','kind','originals','goods','po'];
+export const headers=['orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO'];
 export const lineFields=['ref','hs','origin','description','uom'];
 export const truckFields=['plate','driver','phone','type'];
-export const packFields=['pallet','dimensions','netKg','grossKg'];
+export const packFields=['pallet','dimensions','netKg','grossKg','drawing','packUom'];
 const clean=(o,keys)=>Object.fromEntries(keys.map(k=>[k,field(o?.[k]??'',k==='description'?500:240)]));
 export function draft(input){
   const s=clean(input,headers);
   s.orderNo=required(s.orderNo,'Customer order');s.customer=required(s.customer,'Customer');s.project=required(s.project,'Project');
   check(['Local','Export','FOC sample'].includes(s.kind),'Choose a shipment type');
   check(/^[A-Z]{3}$/.test(s.currency),'Use a three-letter currency code');
-  for(const d of [s.dispatch,s.eta])check(!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d),'Invalid date');
+  for(const d of [s.dispatch,s.eta,s.orderDate,s.issued])check(!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d),'Invalid date');
   check(Array.isArray(input.lines)&&input.lines.length>0&&input.lines.length<=200,'Enter 1–200 order lines');
-  s.lines=input.lines.map(o=>{const l=clean(o,lineFields);required(l.description,'Description');required(l.ref,'Reference');required(l.uom,'Unit');l.qty=decimal(o.qty,3,100000,'quantity');check(l.qty>0,'Quantity must be positive');l.price=decimal(o.price,2,1000000,'unit price');return l});
+  if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
+  s.lines=input.lines.map(o=>{const l=clean(o,lineFields);required(l.description,'Description');required(l.ref,'Reference');required(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,2,99999999,'approved line amount');l.qty=decimal(o.qty,3,100000,'quantity');check(l.qty>0,'Quantity must be positive');l.price=decimal(o.price,2,1000000,'unit price');return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
   s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);required(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=decimal(a.qty,3,100000,'load quantity');check(p.qty>0,'Load quantity must be positive');return p});return t});
   check(new Set(s.trucks.map(t=>t.plate.toUpperCase())).size===s.trucks.length,'Duplicate vehicle number');

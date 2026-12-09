@@ -37,6 +37,15 @@ test('three document layouts use saved quantities, escaped text, stable referenc
  const s={id:'1234',orderNo:'DEMO',currency:'AED',lines:[{ref:'A',description:'<Sample>',qty:10,price:125.5},{ref:'B',qty:4,price:200}],trucks:[{plate:'Truck-A',loads:[{line:0,qty:10,pallet:'P1'}]},{plate:'Truck-B',loads:[{line:1,qty:4,pallet:'P2'}]}]};
  const a=documentHTML(s,0,0),p=documentHTML(s,1),i=documentHTML(s,2);
  assert.match(a,/LL-DEMO-1/);assert.doesNotMatch(a,/Truck-B/);assert.match(a,/&lt;Sample&gt;/);
- assert.match(p,/PL-DEMO/);assert.match(p,/2 identified/);assert.doesNotMatch(p,/125.50/);
- assert.match(i,/CI-DEMO/);assert.match(i,/Total AED 2055.00/)
+ assert.match(p,/PL-DEMO/);assert.match(p,/2 Pallets/);assert.doesNotMatch(p,/125.50/);
+ assert.match(i,/CI-DEMO/);assert.match(i,/2,055\.00/)
+});
+test('Store Makers forms preserve approved line rounding, pallet totals and page numbers',()=>{
+ const l={ref:'1.4',hs:'940360900001',origin:'UAE',description:'Tower showcase',qty:2,uom:'Pcs',price:14087.49,netAmount:'28174.97'};
+ const s={orderNo:'D-2',invoiceNo:'770-TEST',currency:'AED',lines:[l],vatRate:'0',trucks:[{plate:'A',loads:[
+  {line:0,qty:1,pallet:'ME-01',drawing:'05A_F',netKg:'80',grossKg:'172'},
+  {line:0,qty:1,pallet:'ME-01',drawing:'02B'}]}]};
+ const bill=documentHTML(s,2),pack=documentHTML(s,1);assert.match(bill,/28,174.97/);assert.doesNotMatch(bill,/28,174.98/);
+ assert.match(bill,/VAT 0%/);assert.match(bill,/Commercial Invoice No. 770-TEST/);assert.match(pack,/Gross weight: 172 kg/);assert.match(pack,/05A_F/);assert.equal(pack.split('>ME-01<').length,2);
+ s.lines=Array.from({length:110},()=>l);const long=documentHTML(s,2),pages=(long.match(/<svg /g)||[]).length;assert.ok(pages>1);assert.ok(long.includes('Page '+pages+'/'+pages));assert.equal((long.match(/COMPANY STAMP:/g)||[]).length,1)
 });
