@@ -75,3 +75,32 @@ test('Arabic forms and receipt freeze the selected staff signature while English
  assert.match(archived[4],/إيصال التسليم/);assert.match(archived[5],/DELIVERY RECEIPT/);
  for(const doc of archived)assert.match(doc,/data:image\/jpeg;base64,\/9j\/AAECAwQF/);
 });
+test('receipt copies shipping data and prints a blank handover page for each truck',async()=>{
+ const api=client(fixture());
+ const trucks=[{...order.trucks[0],driver:'Never print this driver',clearingFrom:'UAE Agent A',clearingTo:'Destination A'}, {plate:'Truck B',clearingFrom:'UAE Agent B',loads:[{line:0,qty:4}]}];
+ const saved=await api('','POST',{...order,trucks,consignee:'Shared Consignee'});
+ assert.equal(saved.status,201);
+ assert.deepEqual((await api('/choices')).data.clearingFrom,['UAE Agent A','UAE Agent B']);
+ const id='/'+saved.data.id;
+ assert.equal((await api(id+'/issue','POST',undefined,1)).status,200);
+ const archive=(await api(id+'/documents')).data;
+ assert.equal(archive.format,'truck-v1');
+ const sheets=archive.sheets;
+ assert.equal(sheets.length,12);
+ assert.match(sheets[0],/PL-TEST42-T01/);
+ assert.match(sheets[6],/PL-TEST42-T02/);
+ assert.match(sheets[1],/CI-TEST42-T01/);
+ assert.match(sheets[7],/CI-TEST42-T02/);
+ assert.match(sheets[1],/Finish swatch/);
+ assert.doesNotMatch(sheets[6]+sheets[7],/Finish swatch|>P3</);
+ assert.match(sheets[1],/599.99/);
+ assert.match(sheets[7],/400.00/);
+ const pages=[sheets[5],sheets[11]].flatMap(doc=>doc.split('</svg>').filter(Boolean));
+ assert.equal(pages.length,4);
+ assert.match(pages[0],/Shared Consignee/);assert.match(pages[0],/UAE Agent A/);
+ assert.match(pages[2],/UAE Agent B/);
+ for(const page of [pages[1],pages[3]]){
+  assert.match(page,/Offloading photos/);assert.match(page,/Expected Arrival Date/);assert.match(page,/Cargo Received in Good Condition/);
+  assert.doesNotMatch(page,/Never print this driver|UAE Agent|Truck B|2026/);
+ }
+});

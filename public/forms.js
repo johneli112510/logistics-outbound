@@ -168,6 +168,10 @@ export function companyForm(s,invoice,lang='en'){
  return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+picture(imageFor(s,'footerImage')||footer,45,invoice?769:782,505,59)+'</svg>').join('')
 }
 export function receipt(s,lang='en'){
+ return (s.trucks.length?s.trucks:[null]).map(truck=>receiptForTruck(s,lang,truck)).join('')
+}
+function receiptForTruck(s,lang,truck){
+ if(truck)s={...s,trucks:[truck],transportMode:truck.transportMode||s.transportMode,clearingFrom:truck.clearingFrom||s.clearingFrom,clearingTo:truck.clearingTo||s.clearingTo,pieces:s.trucks.length===1?s.pieces:''};
  const rtl=lang==='ar';if(rtl)s=arabic(s);
  const d=details(s,false,palletGroups(s));
  const label=(en,ar)=>rtl?ar:en;
@@ -187,12 +191,39 @@ export function receipt(s,lang='en'){
  body+=drawRow(65,y,widths,head,true);y+=head.h;
  const row=cells([s.pieces||(d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
  body+=drawRow(65,y,widths,row,false);y+=row.h+25;
- body+=text(65,y,label('ORIGINAL SHIPPING DOCUMENTS','مستندات الشحن الأصلية'),9,true);y+=18;
- body+=block(65,y,wrap(s.originals,455,9),9);y+=Math.max(28,wrap(s.originals,455,9).length*10+15);
- body+=box(65,y,232,57)+box(297,y,233,57)+text(72,y+12,label('COMPANY STAMP:','ختم الشركة:'),9,true)+text(304,y+12,label('SIGNATURE:','التوقيع:'),9,true);
- for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+17,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
+ for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+12,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
  if(y+57>750)body='<g transform="scale(1 '+(750/(y+57))+')">'+body+'</g>';
  body+=picture(imageFor(s,'footerImage')||footer,45,769,505,59);
  if(s.stage==='Draft')body+=text(65,55,label('DRAFT PREVIEW','معاينة المسودة'),12,true);
+ return receiptPage(body)+receiptPage(handover(s,label))
+}
+function receiptPage(body){
  return '<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 595.28 841.89" font-family="Arial, sans-serif">'+body+'</svg>'
+}
+function handover(s,label){
+ const x=54,w=488;
+ let body=picture(imageFor(s,'logoImage')||logo,413,18,181,76);
+ if(s.stage==='Draft')body+=text(x,55,'DRAFT PREVIEW',12,true);
+ const statements=[label('DELIVERY OF GOODS WITH ORIGINAL DOCUMENTS.','تسليم البضائع مع المستندات الأصلية.'),...wrap(s.originals||label('– COMMERCIAL INVOICE + PACKING LIST + COO (DUBAI CHAMBER) + SABER\n– (2 SETS OF ORIGINAL DOCUMENTS)','– الفاتورة التجارية وقائمة التعبئة وشهادة المنشأ وسابر\n– مجموعتان من المستندات الأصلية'),w-20,9,true)];
+ let y=135;
+ for(const value of statements){
+  body+='<rect x="60" y="'+(y-10)+'" width="'+Math.min(w-12,measure(value,9,true)+6)+'" height="13" fill="#fff600"/>'+text(62,y,value,9,true);
+  y+=15
+ }
+ y+=18;body+=text(62,y,label('Note: Offloading photos are required.','ملاحظة: يلزم تصوير تفريغ البضائع.'),10,true);y+=27;
+ const fields=[label('Loading Date','تاريخ التحميل'),label('Expected Arrival Date','تاريخ الوصول المتوقع'),label("Driver’s Name",'اسم السائق'),label('Contact Nos.','أرقام الاتصال'),'',label('Vehicle Type','نوع المركبة'),label('Vehicle No.','رقم المركبة'),label('Signature','التوقيع')];
+ for(const title of fields){body+=text(72,y,title,10,true)+line(240,y+3,407,y+3);y+=15}
+ y+=20;body+=text(62,y,label('Confirmed by:','تم التأكيد بواسطة:'),10,true);
+ y+=17;body+=text(62,y,label('Loaded by:','تم التحميل بواسطة:'),10,true);y+=28;
+ body+=box(x,111,w,y-111);
+ for(const [i,title] of [label('Released by – Cargo Released in Good Condition','سلّمها – البضائع بحالة جيدة'),label('Consignee – Cargo Received in Good Condition','المرسل إليه – استلم البضائع بحالة جيدة')].entries()){
+  const left=x+i*w/2;
+  body+=box(left,y,w/2,23)+text(left+w/4,y+15,title,9,true,'middle');
+  const names=i?[label('Name','الاسم'),label('Date & Time','التاريخ والوقت'),label('Signature','التوقيع')]:[label('Name','الاسم'),label('Signature','التوقيع'),label('Date & Time','التاريخ والوقت')];
+  for(const [j,name] of names.entries()){
+   const cell=w/6,edge=left+j*cell;
+   body+=box(edge,y+23,cell,24)+text(edge+cell/2,y+39,name,9,true,'middle')+box(edge,y+47,cell,38)
+  }
+ }
+ return body+picture(imageFor(s,'footerImage')||footer,45,769,505,59)
 }

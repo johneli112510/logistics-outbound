@@ -45,3 +45,22 @@ export function amountWords(amount,currency){
   const result=unit?words(whole)+' '+unit[whole===1?0:1]+(fraction?' and '+words(fraction)+' '+unit[fraction===1?2:3]:''):words(whole)+' '+currency+' and '+String(fraction).padStart(2,'0')+'/100';
   return result[0].toUpperCase()+result.slice(1)+' only';
 }
+
+// Keep order-line indexes intact because loads refer to them by position.
+export function truckShipment(s,index){
+  if(s.trucks.length===1)return s;
+  const truck=s.trucks[index];
+  const before=allocated({...s,trucks:s.trucks.slice(0,index)});
+  const packed=allocated({...s,trucks:[truck]});
+  const lines=s.lines.map((line,i)=>{
+    if(!packed[i])return line;
+    const amount=lineValue(line,before[i]+packed[i])-lineValue(line,before[i]);
+    return {...line,qty:packed[i]/1000,netAmount:(amount/100).toFixed(2)};
+  });
+  const deliverySuffix=s.delivery>1?'-'+s.delivery:'';
+  const suffix='-T'+String(index+1).padStart(2,'0');
+  const number=(base,prefix)=>(base||prefix+s.orderNo+deliverySuffix)+suffix;
+  const codes=lines.filter((_,i)=>packed[i]).map(line=>line.hs).filter(Boolean);
+  return {...s,lines,trucks:[truck],pieces:'',wordsAr:'',summaryHS:[...new Set(codes)].join(', '),
+    invoiceNo:number(s.invoiceNo,'CI-'),packingNo:number(s.packingNo,'PL-')};
+}

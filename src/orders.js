@@ -1,5 +1,5 @@
 import {check,draft} from './model.js';
-import {remainingLines} from '../public/delivery.js';
+import {remainingLines,truckShipment} from '../public/delivery.js';
 import {artworkURL,artworkFields} from './artwork.js';
 import {companyForm,receipt} from '../public/forms.js';
 
@@ -14,11 +14,14 @@ export const freeNumbers=`NOT EXISTS (SELECT 1 FROM shipments
   coalesce(nullif(json_extract(body,'$.invoiceNo'),''),'CI-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE OR
   coalesce(nullif(json_extract(body,'$.packingNo'),''),'PL-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE))`;
 export function remember(s,prior={}){
-  const sets=Object.fromEntries(['hs','origin','uom','shipper'].map(k=>[k,new Set(prior[k]||[])]));
+  const sets=Object.fromEntries(['hs','origin','uom','shipper','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
   const add=(k,v)=>{if(v)sets[k].add(v)};
   add('shipper',s.shipper);add('hs',s.summaryHS);
   for(const l of s.lines)for(const k of ['hs','origin','uom'])add(k,l[k]);
   for(const t of s.trucks)for(const a of t.loads)add('uom',a.packUom);
+  for(const k of ['clearingFrom','clearingTo']){
+    add(k,s[k]);for(const t of s.trucks)add(k,t[k])
+  }
   return Object.fromEntries(Object.entries(sets).map(([k,values])=>[k,[...values]]))
 }
 export async function catalog(db){
@@ -69,7 +72,13 @@ export async function archive(s,env,now){
   check(s.trucks.some(t=>t.loads.length),'Pack at least one item before issuing');
   const key='issued/'+s.id+'/'+crypto.randomUUID()+'.json';
   const copy={...s,stage:'Issued'};
-  const sheets=['en','ar'].flatMap(lang=>[companyForm(copy,false,lang),companyForm(copy,true,lang),receipt(copy,lang)]);
+  const bundles=copy.trucks.map((_,i)=>{
+    const shipment=truckShipment(copy,i);
+    return [companyForm(shipment,false,'en'),companyForm(shipment,true,'en'),
+      companyForm(shipment,false,'ar'),companyForm(shipment,true,'ar'),
+      receipt(shipment,'ar'),receipt(shipment,'en')];
+  });
+  const sheets=bundles.flat();
   for(const field of artworkFields){
     if(!copy[field])continue;
     const path=artworkURL(copy[field]);check(path&&copy[field].split('/')[1]===field,'Invalid artwork selection');
@@ -79,8 +88,6 @@ export async function archive(s,env,now){
     const type=path.endsWith('.png')?'png':'jpeg';
     for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll('"'+path+'"','"data:image/'+type+';base64,'+btoa(binary)+'"');
   }
-  // Keep the first two slots compatible with earlier print clients.
-  const englishReceipt=sheets.splice(2,1)[0];sheets.push(englishReceipt);
   for(const name of ['logo','footer']){
     const path='/company-'+name+'.jpg';
     const image=await env.ASSETS.fetch(new Request('https://assets.local'+path));
@@ -90,7 +97,7 @@ export async function archive(s,env,now){
     const source='data:image/jpeg;base64,'+btoa(binary);
     for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll(path,source);
   }
-  const contents=JSON.stringify(sheets);
+  const contents=JSON.stringify(bundles.length===1?sheets:{format:'truck-v1',sheets});
   await env.POD.put(key,new Blob([contents]).stream());
   s.snapshot=key;s.issuedAt=now
 }

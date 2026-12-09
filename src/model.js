@@ -6,7 +6,7 @@ function decimal(v,places,max,label){
 }
 export const headers=['orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
 export const lineFields=['ref','hs','origin','description','uom','descriptionAr'];
-export const truckFields=['plate','driver','phone','type'];
+export const truckFields=['plate','driver','phone','type','transportMode','clearingFrom','clearingTo'];
 export const packFields=['pallet','dimensions','netKg','grossKg','drawing','packUom'];
 const clean=(o,keys)=>Object.fromEntries(keys.map(k=>[k,field(o?.[k]??'',k==='description'?500:240)]));
 export function draft(input){
