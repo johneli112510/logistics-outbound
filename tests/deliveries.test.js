@@ -86,7 +86,12 @@ test('receipt copies shipping data and prints a single page with blank handover 
  const archive=(await api(id+'/documents')).data;
  assert.equal(archive.format,'truck-v1');
  const sheets=archive.sheets;
- assert.equal(sheets.length,12);
+ assert.equal(sheets.length,18);
+ const combined=archive.groups['0,1'];
+ assert.equal(combined,12);
+ assert.match(sheets[combined+1],/999.99/);
+ assert.match(sheets[combined+5],/UAE Agent A \/ UAE Agent B/);
+ assert.equal(sheets[combined+5].match(/<svg /g).length,1);
  assert.match(sheets[0],/PL-TEST42-T01/);
  assert.match(sheets[6],/PL-TEST42-T02/);
  assert.match(sheets[1],/CI-TEST42-T01/);
@@ -104,4 +109,20 @@ test('receipt copies shipping data and prints a single page with blank handover 
   assert.match(page,/Offloading photos/);assert.match(page,/Expected Arrival Date/);assert.match(page,/Cargo Received in Good Condition/);
   assert.doesNotMatch(page,/Never print this driver/);
  }
+});
+test('issue a consolidated subset and exclude the unchecked truck',async()=>{
+ const api=client(fixture());
+ const trucks=['Dubai-A','Dubai-B','Dubai-C'].map((plate,i)=>({plate,loads:[{line:0,qty:[3,4,3][i],pallet:'PAL-'+i}]}));
+ const saved=await api('','POST',{...order,trucks});
+ assert.equal(saved.status,201);
+ const path='/'+saved.data.id;
+ assert.equal((await api(path+'/issue','POST',{group:[0,2]},1)).status,200);
+ const {groups,sheets}=(await api(path+'/documents')).data;
+ const offset=groups['0,2'];
+ assert.match(sheets[offset],/>PAL-0</);
+ assert.match(sheets[offset],/>PAL-2</);
+ assert.doesNotMatch(sheets[offset],/>PAL-1</);
+ assert.match(sheets[offset+1],/CI-TEST42-T01-03/);
+ assert.match(sheets[offset+5],/Dubai-A, Dubai-C/);
+ assert.equal(sheets[offset+4].match(/<svg /g).length,1);
 });

@@ -168,6 +168,7 @@ export function companyForm(s,invoice,lang='en'){
  return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+picture(imageFor(s,'footerImage')||footer,45,invoice?769:782,505,59)+'</svg>').join('')
 }
 export function receipt(s,lang='en'){
+ if(s.consolidated)return receiptForTruck(s,lang,null);
  return (s.trucks.length?s.trucks:[null]).map(truck=>receiptForTruck(s,lang,truck)).join('')
 }
 function receiptForTruck(s,lang,truck){

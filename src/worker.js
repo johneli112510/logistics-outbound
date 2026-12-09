@@ -49,9 +49,10 @@ async function route(req,env){
   if(!op&&method==='GET')return json({...s,revision:row.revision});
   check(Number(req.headers.get('If-Match'))===row.revision,'Another change was saved. Reload this shipment.',409);
   let pending=null;const oldSnapshot=s.snapshot;
+  const group=s.stage==='Draft'&&['issue','dispatch'].includes(op)&&method==='POST'&&req.body?(await formJSON(req)).group:undefined;
   if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req))}
   else if(op==='issue'&&method==='POST'){
-    check(s.stage==='Draft','Delivery already issued',409);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now);s.stage='Issued';s.events.push({at:now,actor,status:'Documents issued',note:s.invoiceNo+' / '+s.packingNo})
+    check(s.stage==='Draft','Delivery already issued',409);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now,group);s.stage='Issued';s.events.push({at:now,actor,status:'Documents issued',note:s.invoiceNo+' / '+s.packingNo})
   }
   else if(op==='dispatch'&&method==='POST'){
     if(s.stage==='Issued'&&req.body){
@@ -61,7 +62,7 @@ async function route(req,env){
       s.dispatch=changed.dispatch;
       changed.trucks.forEach((t,i)=>{for(const key of ['driver','phone','type'])s.trucks[i][key]=t[key]})
     }
-    dispatch(s);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now);s.events.push({at:now,actor,status:'Dispatched',note:'Delivery dispatched'})}
+    dispatch(s);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now,group);s.events.push({at:now,actor,status:'Dispatched',note:'Delivery dispatched'})}
   else if(op==='events'&&method==='POST'){
     const form=await req.formData(),file=form.get('proof');let pod=null;
     if(file&&file.size){check(file.size<=8*1024*1024,'Maximum proof size is 8 MiB',413);const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer());const sig=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');

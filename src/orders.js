@@ -1,5 +1,5 @@
 import {check,draft} from './model.js';
-import {remainingLines,truckShipment} from '../public/delivery.js';
+import {remainingLines,truckShipment,combinedShipment} from '../public/delivery.js';
 import {artworkURL,artworkFields} from './artwork.js';
 import {companyForm,receipt} from '../public/forms.js';
 
@@ -67,18 +67,28 @@ export async function nextDelivery(db,s,now){
   next.invoiceNo+='-'+next.id.slice(0,8);next.packingNo+='-'+next.id.slice(0,8);
   check(await insert(db,next,key,now),'Document number conflict',409);return {...next,revision:1}
 }
-export async function archive(s,env,now){
+export async function archive(s,env,now,group){
   if(s.snapshot)return;
   check(s.trucks.some(t=>t.loads.length),'Pack at least one item before issuing');
   const key='issued/'+s.id+'/'+crypto.randomUUID()+'.json';
   const copy={...s,stage:'Issued'};
-  const bundles=copy.trucks.map((_,i)=>{
-    const shipment=truckShipment(copy,i);
+  const bundle=shipment=>{
     return [companyForm(shipment,false,'en'),companyForm(shipment,true,'en'),
       companyForm(shipment,false,'ar'),companyForm(shipment,true,'ar'),
       receipt(shipment,'ar'),receipt(shipment,'en')];
-  });
-  const sheets=bundles.flat();
+  };
+  const bundles=copy.trucks.map((_,i)=>bundle(truckShipment(copy,i)));
+  const sheets=bundles.flat(),groups={};
+  if(copy.trucks.length>1){
+    const all=copy.trucks.map((_,i)=>i);
+    if(group!=null)check(Array.isArray(group)&&group.length>=2&&group.every((i,j)=>Number.isInteger(i)&&i>=0&&i<all.length&&(!j||i>group[j-1])),'Invalid consolidation group');
+    for(const indexes of [all,...(group?[group]:[])]){
+      const key=indexes.join(',');
+      if(groups[key]!=null)continue;
+      groups[key]=sheets.length;
+      sheets.push(...bundle(combinedShipment(copy,indexes)));
+    }
+  }
   for(const field of artworkFields){
     if(!copy[field])continue;
     const path=artworkURL(copy[field]);check(path&&copy[field].split('/')[1]===field,'Invalid artwork selection');
@@ -97,7 +107,7 @@ export async function archive(s,env,now){
     const source='data:image/jpeg;base64,'+btoa(binary);
     for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll(path,source);
   }
-  const contents=JSON.stringify(bundles.length===1?sheets:{format:'truck-v1',sheets});
+  const contents=JSON.stringify(bundles.length===1?sheets:{format:'truck-v1',sheets,groups});
   await env.POD.put(key,new Blob([contents]).stream());
   s.snapshot=key;s.issuedAt=now
 }

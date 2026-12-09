@@ -64,3 +64,32 @@ export function truckShipment(s,index){
   return {...s,lines,trucks:[truck],pieces:'',wordsAr:'',summaryHS:[...new Set(codes)].join(', '),
     invoiceNo:number(s.invoiceNo,'CI-'),packingNo:number(s.packingNo,'PL-')};
 }
+
+export function combinedShipment(s,indexes){
+  const trucks=indexes.map(i=>s.trucks[i]);
+  const all=trucks.length===s.trucks.length;
+  const scoped={...s,trucks,consolidated:true};
+  const sums=allocated(scoped);
+  const selected=new Set(indexes);
+  const before=s.lines.map(()=>0),amounts=s.lines.map(()=>0);
+  s.trucks.forEach((truck,i)=>{
+    const quantities=allocated({...s,trucks:[truck]});
+    quantities.forEach((qty,j)=>{
+      if(qty&&selected.has(i))amounts[j]+=lineValue(s.lines[j],before[j]+qty)-lineValue(s.lines[j],before[j]);
+      before[j]+=qty;
+    });
+  });
+  scoped.lines=s.lines.map((line,j)=>sums[j]?{...line,qty:sums[j]/1000,netAmount:(amounts[j]/100).toFixed(2)}:line);
+  for(const field of ['transportMode','clearingFrom','clearingTo']){
+    scoped[field]=[...new Set(trucks.map(t=>t[field]||s[field]).filter(Boolean))].join(' / ');
+  }
+  const suffix=all?'':'-T'+indexes.map(i=>String(i+1).padStart(2,'0')).join('-');
+  const delivery=s.delivery>1?'-'+s.delivery:'';
+  scoped.invoiceNo=(s.invoiceNo||'CI-'+s.orderNo+delivery)+suffix;
+  scoped.packingNo=(s.packingNo||'PL-'+s.orderNo+delivery)+suffix;
+  if(!all){
+    scoped.pieces='';scoped.wordsAr='';
+    scoped.summaryHS=[...new Set(s.lines.filter((_,i)=>sums[i]).map(l=>l.hs).filter(Boolean))].join(', ');
+  }
+  return scoped;
+}
