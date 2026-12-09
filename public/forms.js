@@ -175,8 +175,8 @@ function receiptForTruck(s,lang,truck){
  const rtl=lang==='ar';if(rtl)s=arabic(s);
  const d=details(s,false,palletGroups(s));
  const label=(en,ar)=>rtl?ar:en;
- let body=picture(imageFor(s,'logoImage')||logo,413,18,181,76);
- body+=text(65,110,label('DELIVERY RECEIPT','إيصال التسليم'),14,true);
+ let body='';
+ const letterhead=picture(imageFor(s,'logoImage')||logo,413,12,156,55)+text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true);
  const fields=[
   [label('Consignee','المرسل إليه'),s.consignee],[label('Shipper / Exporter','الشاحن / المصدر'),s.shipper],
   [label('Delivery Address','عنوان التسليم'),s.destination],[label('Mode of Transport','وسيلة النقل'),s.transportMode],
@@ -185,27 +185,31 @@ function receiptForTruck(s,lang,truck){
   [label('UAE Clearing Agent','وكيل التخليص في الإمارات'),s.clearingFrom],[label('Destination Clearing Agent','وكيل التخليص في الوجهة'),s.clearingTo],
   [label('Truck No.','رقم الشاحنة'),s.trucks.map(t=>t.plate).join(', ')]
  ];
- const column=(x,list)=>{let y=136;for(const [k,v] of list){const lines=wrap(v,223,9);body+=text(x,y,k,9,true)+block(x,y+12,lines,9);y+=22+10*lines.length}return y};
- let y=Math.max(column(rtl?310:65,fields.slice(0,4)),column(rtl?65:310,fields.slice(4)))+10;
+ const column=(x,list)=>{let y=10;for(const [k,v] of list){const lines=wrap(v,223,9);body+=text(x,y,k,9,true)+block(x,y+12,lines,9);y+=16+10*lines.length}return y};
+ let y=Math.max(column(rtl?310:65,fields.slice(0,5)),column(rtl?65:310,fields.slice(5)))+10;
  const widths=[132,231,102],head=cells([label('No. & Kind of Packages','عدد ونوع الطرود'),label('Description of Goods','وصف البضائع'),label('Gross Weight','الوزن الإجمالي')],widths,true);
  body+=drawRow(65,y,widths,head,true);y+=head.h;
  const row=cells([s.pieces||(d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
- body+=drawRow(65,y,widths,row,false);y+=row.h+25;
+ body+=drawRow(65,y,widths,row,false);y+=row.h+1;
  for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+12,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
- if(y+57>750)body='<g transform="scale(1 '+(750/(y+57))+')">'+body+'</g>';
+ const hasArtwork=imageFor(s,'stampImage')||imageFor(s,'signatureImage');
+ const height=y+(hasArtwork?52:3);
+ const headerScale=Math.min(1,288/height);
+ body=letterhead+'<g transform="translate(0 76) scale(1 '+headerScale+')">'+body+'</g>';
+ const handoverTop=84+height*headerScale;
+ body+=handover(s,label,handoverTop);
  body+=picture(imageFor(s,'footerImage')||footer,45,769,505,59);
- if(s.stage==='Draft')body+=text(65,55,label('DRAFT PREVIEW','معاينة المسودة'),12,true);
- return receiptPage(body)+receiptPage(handover(s,label))
+ if(s.stage==='Draft')body+=text(55,32,label('DRAFT PREVIEW','معاينة المسودة'),10,true);
+ return receiptPage(body)
 }
 function receiptPage(body){
  return '<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 595.28 841.89" font-family="Arial, sans-serif">'+body+'</svg>'
 }
-function handover(s,label){
+function handover(s,label,top){
  const x=54,w=488;
- let body=picture(imageFor(s,'logoImage')||logo,413,18,181,76);
- if(s.stage==='Draft')body+=text(x,55,'DRAFT PREVIEW',12,true);
+ let body='';
  const statements=[label('DELIVERY OF GOODS WITH ORIGINAL DOCUMENTS.','تسليم البضائع مع المستندات الأصلية.'),...wrap(s.originals||label('– COMMERCIAL INVOICE + PACKING LIST + COO (DUBAI CHAMBER) + SABER\n– (2 SETS OF ORIGINAL DOCUMENTS)','– الفاتورة التجارية وقائمة التعبئة وشهادة المنشأ وسابر\n– مجموعتان من المستندات الأصلية'),w-20,9,true)];
- let y=135;
+ let y=14;
  for(const value of statements){
   body+='<rect x="60" y="'+(y-10)+'" width="'+Math.min(w-12,measure(value,9,true)+6)+'" height="13" fill="#fff600"/>'+text(62,y,value,9,true);
   y+=15
@@ -215,7 +219,7 @@ function handover(s,label){
  for(const title of fields){body+=text(72,y,title,10,true)+line(240,y+3,407,y+3);y+=15}
  y+=20;body+=text(62,y,label('Confirmed by:','تم التأكيد بواسطة:'),10,true);
  y+=17;body+=text(62,y,label('Loaded by:','تم التحميل بواسطة:'),10,true);y+=28;
- body+=box(x,111,w,y-111);
+ body+=box(x,0,w,y);
  for(const [i,title] of [label('Released by – Cargo Released in Good Condition','سلّمها – البضائع بحالة جيدة'),label('Consignee – Cargo Received in Good Condition','المرسل إليه – استلم البضائع بحالة جيدة')].entries()){
   const left=x+i*w/2;
   body+=box(left,y,w/2,23)+text(left+w/4,y+15,title,9,true,'middle');
@@ -225,5 +229,6 @@ function handover(s,label){
    body+=box(edge,y+23,cell,24)+text(edge+cell/2,y+39,name,9,true,'middle')+box(edge,y+47,cell,38)
   }
  }
- return body+picture(imageFor(s,'footerImage')||footer,45,769,505,59)
+ const scale=Math.min(1,(763-top)/(y+85));
+ return '<g transform="translate(0 '+top+') scale(1 '+scale+')">'+body+'</g>'
 }

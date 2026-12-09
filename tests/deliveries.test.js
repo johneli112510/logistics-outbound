@@ -75,7 +75,7 @@ test('Arabic forms and receipt freeze the selected staff signature while English
  assert.match(archived[4],/إيصال التسليم/);assert.match(archived[5],/DELIVERY RECEIPT/);
  for(const doc of archived)assert.match(doc,/data:image\/jpeg;base64,\/9j\/AAECAwQF/);
 });
-test('receipt copies shipping data and prints a blank handover page for each truck',async()=>{
+test('receipt copies shipping data and prints a single page with blank handover fields for each truck',async()=>{
  const api=client(fixture());
  const trucks=[{...order.trucks[0],driver:'Never print this driver',clearingFrom:'UAE Agent A',clearingTo:'Destination A'}, {plate:'Truck B',clearingFrom:'UAE Agent B',loads:[{line:0,qty:4}]}];
  const saved=await api('','POST',{...order,trucks,consignee:'Shared Consignee'});
@@ -96,11 +96,12 @@ test('receipt copies shipping data and prints a blank handover page for each tru
  assert.match(sheets[1],/599.99/);
  assert.match(sheets[7],/400.00/);
  const pages=[sheets[5],sheets[11]].flatMap(doc=>doc.split('</svg>').filter(Boolean));
- assert.equal(pages.length,4);
+ assert.equal(pages.length,2);
  assert.match(pages[0],/Shared Consignee/);assert.match(pages[0],/UAE Agent A/);
- assert.match(pages[2],/UAE Agent B/);
- for(const page of [pages[1],pages[3]]){
+ assert.match(pages[1],/UAE Agent B/);
+ for(const sheet of [4,5,10,11])assert.equal(sheets[sheet].match(/<svg /g).length,1);
+ for(const page of pages){
   assert.match(page,/Offloading photos/);assert.match(page,/Expected Arrival Date/);assert.match(page,/Cargo Received in Good Condition/);
-  assert.doesNotMatch(page,/Never print this driver|UAE Agent|Truck B|2026/);
+  assert.doesNotMatch(page,/Never print this driver/);
  }
 });
