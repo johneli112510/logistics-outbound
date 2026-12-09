@@ -15,9 +15,11 @@ export function draft(input){
   check(['Local','Export','FOC sample'].includes(s.kind),'Choose a shipment type');
   check(/^[A-Z]{3}$/.test(s.currency),'Use a three-letter currency code');
   for(const d of [s.dispatch,s.eta,s.orderDate,s.issued])check(!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d),'Invalid date');
-  check(Array.isArray(input.lines)&&input.lines.length>0&&input.lines.length<=200,'Enter 1–200 order lines');
+  check(Array.isArray(input.lines)&&input.lines.length<=200,'Maximum 200 order and sample lines');
   if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
-  s.lines=input.lines.map(o=>{const l=clean(o,lineFields);required(l.description,'Description');required(l.ref,'Reference');required(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,2,99999999,'approved line amount');l.qty=decimal(o.qty,3,100000,'quantity');check(l.qty>0,'Quantity must be positive');l.price=decimal(o.price,2,1000000,'unit price');return l});
+  s.lines=input.lines.map(o=>{const l=clean(o,lineFields);required(l.description,'Description');required(l.ref,'Reference');required(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,2,99999999,'approved line amount');l.qty=decimal(o.qty,3,100000,'quantity');check(l.qty>0,'Quantity must be positive');l.price=decimal(o.price,2,1000000,'unit price');
+  if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,2,1000000,'declared unit value')}
+  return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
   s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);required(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=decimal(a.qty,3,100000,'load quantity');check(p.qty>0,'Load quantity must be positive');
     const parts=a.parts??[];
@@ -31,7 +33,7 @@ export function draft(input){
   return s
 }
 function allocations(s){const used=s.lines.map(()=>0);for(const t of s.trucks)for(const a of t.loads)used[a.line]+=Math.round(a.qty*1000);return used}
-export function dispatch(s){check(s.stage==='Draft','Shipment has already dispatched',409);const used=allocations(s);check(s.trucks.length&&s.trucks.every(t=>t.driver&&t.loads.length)&&s.dispatch&&s.destination,'Set dispatch date, destination, driver and loads for each truck');check(s.lines.every((l,i)=>used[i]===Math.round(l.qty*1000)),'Assign the entire order before dispatch');s.stage='In transit';s.trucks.forEach(t=>t.status='Dispatched')}
+export function dispatch(s){check(['Draft','Issued'].includes(s.stage),'Shipment has already dispatched',409);const used=allocations(s);check(s.trucks.length&&s.trucks.every(t=>t.driver&&t.loads.length)&&s.dispatch&&s.destination,'Set dispatch date, destination, driver and loads for each truck');check(used.some(n=>n>0),'Pack at least one item before dispatch');s.stage='In transit';s.trucks.forEach(t=>t.status='Dispatched')}
 export function updateTruck(s,index,status,note,pod,actor){
   const t=s.trucks[index];check(s.stage==='In transit'&&t&&t.status!=='Delivered','Truck is unavailable for updates',409);
   check(['In transit','At border','Detained','Offloading','Delivered'].includes(status),'Invalid status');

@@ -17,7 +17,7 @@ test('authenticated order, conflicts, allocations, dispatch, proof and closure',
  assert.equal((await call(path,'POST',order,0,{Origin:'https://other.test'})).status,403);
  const created=await call(path,'POST',order);assert.equal(created.status,201);const s=await created.json(),url=path+'/'+s.id;
  assert.equal((await call(path,'POST',order)).status,409);
- assert.equal((await call(url+'/dispatch','POST',undefined,1)).status,400);
+ assert.equal((await call(url+'/dispatch','POST',undefined,99)).status,409);
  order.trucks[1].loads[0].qty=5;assert.equal((await call(url,'PUT',order,1)).status,400);
  order.trucks[1].loads[0].qty=4;assert.equal((await call(url,'PUT',order,1)).status,200);
  assert.equal((await call(url,'PUT',order,1)).status,409);assert.equal((await call(url+'/dispatch','POST',undefined,2)).status,200);
@@ -47,7 +47,7 @@ test('Store Makers forms preserve approved line rounding, pallet totals and page
   {line:0,qty:1,pallet:'ME-01',drawing:'02B'}]}]};
  const bill=documentHTML(s,2),pack=documentHTML(s,1);assert.match(bill,/28,174.97/);assert.doesNotMatch(bill,/28,174.98/);
  assert.match(bill,/VAT 0%/);assert.match(bill,/Commercial Invoice No. 770-TEST/);assert.match(pack,/Gross weight: 172 kg/);assert.match(pack,/05A_F/);assert.equal(pack.split('>ME-01<').length,2);
- s.lines=Array.from({length:110},()=>l);const long=documentHTML(s,2),pages=(long.match(/<svg /g)||[]).length;assert.ok(pages>1);assert.ok(long.includes('Page '+pages+'/'+pages));assert.equal((long.match(/COMPANY STAMP:/g)||[]).length,1)
+ s.lines=Array.from({length:110},()=>l);s.trucks[0].loads=s.lines.map((_,line)=>({line,qty:2}));const long=documentHTML(s,2),pages=(long.match(/<svg /g)||[]).length;assert.ok(pages>1);assert.ok(long.includes('Page '+pages+'/'+pages));assert.equal((long.match(/COMPANY STAMP:/g)||[]).length,1)
 });
 import {draft,dispatch} from '../src/model.js';
 test('multipart allocation survives draft round-trip and dispatch; two pallets share one packing quantity and invoice line',()=>{

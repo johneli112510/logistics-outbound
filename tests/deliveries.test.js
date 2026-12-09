@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/worker.js';
+import {fixture} from './fixture.js';
+import {amountWords} from '../public/delivery.js';
+import {companyForm} from '../public/forms.js';
+const base='https://test.local', prefix='/api/shipments';
+function client(env){
+ return async(path='',method='GET',data,revision)=>{
+  const headers={Authorization:'Basic '+btoa('tester:local-test-only-password-123'),Origin:base,'X-Logistics-Request':'1'};
+  if(revision)headers['If-Match']=String(revision);
+  const r=await worker.fetch(new Request(base+prefix+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)}),env);
+  return {status:r.status,data:await r.json()}
+ }
+}
+const line={ref:'1.3',description:'Cabinet',hs:'009403',origin:'UAE',uom:'Pcs',qty:10,price:100,netAmount:'999.99'};
+const sample={ref:'S1',description:'Finish swatch',hs:'WOOD',origin:'Italy',uom:'Swatch',qty:1,price:35,sample:true,foc:true,declared:'35'};
+const order={orderNo:'TEST42',kind:'Export',customer:'Buyer',destination:'Site',shipper:'Store Makers\nOffice 1',project:'Project',dispatch:'2026-12-09',currency:'AED',vatRate:'5',lines:[line,sample],trucks:[{plate:'Truck',driver:'',loads:[{line:0,qty:6,packUom:'set',pallet:'P1',parts:[{pallet:'P2'}]},{line:1,qty:1,pallet:'P3'}]}]};
+test('save custom choices across sessions and edits, including multiline shippers',async()=>{
+ const env=fixture(),api=client(env),r=await api('','POST',order);assert.equal(r.status,201);
+ const a=r.data;const changed={...a,shipper:'Branch B',lines:[{...line,origin:'France'},sample]};
+ assert.equal((await api('/'+a.id,'PUT',changed,1)).status,200);
+ const values=(await client(env)('/choices')).data;
+ assert.deepEqual(new Set(values.shipper),new Set([order.shipper,'Branch B']));
+ for(const v of ['France','UAE','Italy'])assert.ok(values.origin.includes(v));
+ for(const v of ['Swatch','Pcs','set'])assert.ok(values.uom.includes(v));
+ assert.ok(values.hs.includes('009403'))
+});
+test('two dated deliveries, partial value, FOC, snapshots, duplicates, retry, balances, dispatch',async()=>{
+ const api=client(fixture());const {data:a}=await api('','POST',order);const url='/'+a.id;
+ const html=companyForm(a,true);assert.match(html,/599.99/);assert.match(html,/629.99/);assert.match(html.replace(/<[^>]+>/g,' ').replace(/ +/g,' '),/FOC sample/);assert.match(html,/Declared unit/);
+ assert.match(html,/Six hundred twenty-nine UAE dirhams and ninety-nine fils only/);
+ assert.match(html,/DRAFT PREVIEW/);assert.doesNotMatch(companyForm({...a,stage:'Print'},true),/DRAFT PREVIEW/);
+ assert.equal((await api(url+'/issue','POST',undefined,1)).status,200);
+ const original=(await api(url+'/documents')).data;assert.equal(original.length,2);assert.doesNotMatch(original[1],/DRAFT PREVIEW/);
+ assert.match(original[1],/data:image\/jpeg;base64,/);assert.equal((await api(url,'PUT',a,2)).status,409);
+ const {data:b}=await api(url+'/next','POST');assert.equal(b.lines.length,1);assert.equal(b.lines[0].qty,4);assert.equal(b.lines[0].orderedQty,10);assert.equal(b.lines[0].netAmount,'400.00');
+ assert.equal(b.orderNo,a.orderNo);assert.notEqual(b.invoiceNo,a.invoiceNo);assert.notEqual(b.packingNo,a.packingNo);
+ assert.equal((await api(url+'/next','POST')).data.id,b.id);
+ const child='/'+b.id;
+ b.dispatch='2026-12-17';b.trucks=[{plate:'B',driver:'Second',loads:[{line:0,qty:4}]}];
+ assert.equal((await api(child,'PUT',{...b,invoiceNo:a.invoiceNo.toLowerCase()},1)).status,409);
+ assert.equal((await api(child,'PUT',{...b,packingNo:a.packingNo},1)).status,409);
+ assert.equal((await api(child,'PUT',{...b,trucks:[{plate:'B',loads:[{line:0,qty:5}]}]},1)).status,400);
+ b.invoiceNo='INV-CUSTOM';assert.equal((await api(child,'PUT',b,1)).status,200);
+ assert.equal((await api(child+'/dispatch','POST',undefined,2)).status,200);
+ assert.deepEqual((await api(url+'/documents')).data,original);
+ assert.equal((await api(url+'/dispatch','POST',{dispatch:'2026-12-10',trucks:[{driver:'First',type:'',phone:''}]},2)).status,200);
+ assert.deepEqual((await api(url+'/documents')).data,original);
+ const complete=(await api(child+'/next','POST')).data;assert.equal(complete.lines.length,0);
+ const sampleOnly={...complete,lines:[sample],trucks:[{plate:'Courier',driver:'Driver',loads:[{line:0,qty:1}]}]};
+ assert.equal((await api('/'+complete.id,'PUT',sampleOnly,1)).status,200);
+ const bill=companyForm(sampleOnly,true);assert.match(bill,/Zero UAE dirhams only/);assert.doesNotMatch(bill,/Cabinet/);
+});
+test('amount in words uses printed cents and currency',()=>{
+ assert.equal(amountWords(6310612,'AED'),'Sixty-three thousand one hundred six UAE dirhams and twelve fils only');
+ assert.equal(amountWords(101,'USD'),'One US dollar and one cent only');
+ assert.equal(amountWords(0,'AED'),'Zero UAE dirhams only');assert.match(amountWords(1050,'SAR'),/Ten SAR and 50\/100 only/)
+});

@@ -1,3 +1,4 @@
+import {numbers,freeNumbers,catalog,edited,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
 const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
@@ -19,24 +20,43 @@ async function route(req,env){
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   const db=env.DB;
+  if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
-    const rows=await db.prepare("SELECT id,order_no AS orderNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments ORDER BY updated DESC").all();return json(rows.results)
+    const rows=await db.prepare("SELECT id,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments ORDER BY updated DESC").all();return json(rows.results)
   }
   const now=new Date().toISOString();
   if(p==='/api/shipments'&&method==='POST'){
     const body={...draft(await formJSON(req)),id:crypto.randomUUID(),stage:'Draft',events:[]};
-    const row=await db.prepare('INSERT INTO shipments VALUES (?,?,1,?,?) ON CONFLICT(order_no) DO NOTHING').bind(body.id,body.orderNo,now,JSON.stringify(body)).run();
-    check(row.meta.changes===1,'Customer order already exists',409);return json({...body,revision:1},201)
+    check(!body.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
+    body.delivery=1;check(await insert(db,body,body.orderNo,now),'Order, invoice or packing list number already exists',409);
+    return json({...body,revision:1},201)
   }
-  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch))?$/);
+  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch|next|issue|documents))?$/);
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);
   let s=JSON.parse(row.body);const op=m[2]||m[4],idx=Number(m[3]);
+  if(method==='GET'&&op==='documents'){
+    check(s.snapshot,'No issued copy for this delivery',404);
+    const file=await env.POD.get(s.snapshot);check(file,'Issued copy unavailable',503);
+    return new Response(file.body,{headers:{'Content-Type':'application/json'}})
+  }
+  if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now));
   if(method==='GET'&&op==='pod'){const pod=s.trucks[idx]?.pod;check(pod,'Proof missing',404);const f=await env.POD.get(pod.key);check(f,'Proof missing',404);return new Response(f.body,{headers:{'Content-Type':pod.type,'Content-Disposition':'attachment; filename="delivery-proof.'+pod.ext+'"'}})}
   if(!op&&method==='GET')return json({...s,revision:row.revision});
   check(Number(req.headers.get('If-Match'))===row.revision,'Another change was saved. Reload this shipment.',409);
-  let pending=null;
-  if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s={...s,...draft(await formJSON(req))}}
-  else if(op==='dispatch'&&method==='POST'){dispatch(s);s.events.push({at:now,actor,status:'Dispatched',note:'All order quantities assigned'})}
+  let pending=null;const oldSnapshot=s.snapshot;
+  if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req))}
+  else if(op==='issue'&&method==='POST'){
+    check(s.stage==='Draft','Delivery already issued',409);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now);s.stage='Issued';s.events.push({at:now,actor,status:'Documents issued',note:s.invoiceNo+' / '+s.packingNo})
+  }
+  else if(op==='dispatch'&&method==='POST'){
+    if(s.stage==='Issued'&&req.body){
+      const ops=await formJSON(req);
+      check(Array.isArray(ops.trucks)&&ops.trucks.length===s.trucks.length,'Truck list has changed');
+      const changed=draft({...s,dispatch:ops.dispatch,trucks:s.trucks.map((t,i)=>({...t,driver:ops.trucks[i].driver,phone:ops.trucks[i].phone,type:ops.trucks[i].type}))});
+      s.dispatch=changed.dispatch;
+      changed.trucks.forEach((t,i)=>{for(const key of ['driver','phone','type'])s.trucks[i][key]=t[key]})
+    }
+    dispatch(s);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now);s.events.push({at:now,actor,status:'Dispatched',note:'Delivery dispatched'})}
   else if(op==='events'&&method==='POST'){
     const form=await req.formData(),file=form.get('proof');let pod=null;
     if(file&&file.size){check(file.size<=8*1024*1024,'Maximum proof size is 8 MiB',413);const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer());const sig=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
@@ -45,11 +65,17 @@ async function route(req,env){
     updateTruck(s,idx,form.get('status'),form.get('note')||'',pod,actor)
   }else check(false,'Unsupported operation',405);
   if(pending)await env.POD.put(pending.pod.key,pending.file.stream());
-  const res=await db.prepare('UPDATE shipments SET order_no=?,revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? AND id<>?)').bind(s.orderNo,now,JSON.stringify(s),s.id,row.revision,s.orderNo,s.id).run();
-  if(!res.meta.changes){if(pending)await env.POD.delete(pending.pod.key);check(false,'Order number or revision conflict. Reload before retrying.',409)}
+  const storageKey=s.parentId?row.order_no:s.orderNo;
+  const res=await db.prepare('UPDATE shipments SET order_no=?,revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? AND id<>?) AND '+freeNumbers)
+   .bind(storageKey,now,JSON.stringify(s),s.id,row.revision,storageKey,s.id,s.id,s.invoiceNo||'CI-'+s.orderNo,s.packingNo||'PL-'+s.orderNo).run();
+  if(!res.meta.changes){
+    if(pending)await env.POD.delete(pending.pod.key);
+    if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);
+    check(false,'Order, document number or revision conflict. Check document numbers and reload.',409)
+  }
   return json({...s,revision:row.revision+1})
 }
 export default {async fetch(req,env){
  let res;try{res=await route(req,env)}catch(e){res=json({error:e.status?e.message:'Service unavailable. Check bindings and database setup.'},e.status||500)}
- const out=new Response(res.body,res);out.headers.set('Cache-Control','private, no-store');out.headers.set('X-Content-Type-Options','nosniff');out.headers.set('Referrer-Policy','same-origin');out.headers.set('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");return out
+ const out=new Response(res.body,res);out.headers.set('Cache-Control','private, no-store');out.headers.set('X-Content-Type-Options','nosniff');out.headers.set('Referrer-Policy','same-origin');out.headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");return out
 }};

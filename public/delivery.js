@@ -1,0 +1,47 @@
+// Quantities are recorded in thousandths, money in hundredths.
+export const units=n=>Math.round(Number(n)*1000);
+export const cents=n=>Math.round(Number(n)*100);
+export function allocated(s) {
+  const totals=s.lines.map(()=>0);
+  for(const t of s.trucks)for(const a of t.loads)totals[a.line]+=units(a.qty);
+  return totals;
+}
+function roundedRatio(value,numerator,denominator){
+  return Number((2n*BigInt(value)*BigInt(numerator)+BigInt(denominator))/(2n*BigInt(denominator)));
+}
+export function lineValue(l,q){
+  if(!q||l.foc)return 0;
+  return l.netAmount!==''&&l.netAmount!=null
+    ?roundedRatio(cents(l.netAmount),q,units(l.qty))
+    :roundedRatio(cents(l.price),q,1000);
+}
+export function invoiceItems(s){
+  const amounts=allocated(s);
+  return s.lines.flatMap((l,i)=>amounts[i]>0?[{...l,qty:amounts[i]/1000,amount:lineValue(l,amounts[i])}]:[]);
+}
+export function remainingLines(s){
+  const amounts=allocated(s);
+  return s.lines.flatMap((l,i)=>{
+    const remaining=units(l.qty)-amounts[i];
+    if(l.sample||remaining<=0)return [];
+    const next={...l,orderedQty:l.orderedQty??l.qty,qty:remaining/1000};
+    if(l.netAmount!==''&&l.netAmount!=null)next.netAmount=((cents(l.netAmount)-lineValue(l,amounts[i]))/100).toFixed(2);
+    return [next];
+  })
+}
+const small='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const tens=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function words(n){
+  if(n<20)return small[n];
+  if(n<100)return tens[Math.floor(n/10)]+(n%10?'-'+small[n%10]:'');
+  for(const [v,name] of [[1e12,'trillion'],[1e9,'billion'],[1e6,'million'],[1000,'thousand'],[100,'hundred']])
+    if(n>=v)return words(Math.floor(n/v))+' '+name+(n%v?' '+words(n%v):'');
+}
+export function amountWords(amount,currency){
+  if(!Number.isSafeInteger(amount)||amount<0)throw Error('The invoice total exceeds the supported range.');
+  const whole=Math.floor(amount/100),fraction=amount%100;
+  const names={AED:['UAE dirham','UAE dirhams','fil','fils'],USD:['US dollar','US dollars','cent','cents'],EUR:['euro','euros','cent','cents'],GBP:['pound sterling','pounds sterling','penny','pence']};
+  const unit=names[currency];
+  const result=unit?words(whole)+' '+unit[whole===1?0:1]+(fraction?' and '+words(fraction)+' '+unit[fraction===1?2:3]:''):words(whole)+' '+currency+' and '+String(fraction).padStart(2,'0')+'/100';
+  return result[0].toUpperCase()+result.slice(1)+' only';
+}

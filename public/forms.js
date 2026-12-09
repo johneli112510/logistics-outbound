@@ -1,3 +1,4 @@
+import {invoiceItems,amountWords} from './delivery.js';
 import {physicalParts,packingBlocks} from './packing.js';
 const logo='/company-logo.jpg',footer='/company-footer.jpg';
 
@@ -46,9 +47,9 @@ function kg(rows,k){
 }
 function details(s,invoice,groups){
  const loads=groups.flat(),count=groups.filter(g=>g[0].pallet).length;
- const totals=s.lines.map(l=>l.netAmount!==''&&l.netAmount!=null?Math.round(Number(l.netAmount)*100):Math.round(Math.round(Number(l.price)*100)*Math.round(Number(l.qty)*1000)/1000));
+ const items=invoiceItems(s),totals=items.map(l=>l.amount);
  const subtotal=totals.reduce((a,b)=>a+b,0),hasVAT=s.vatRate!=null&&s.vatRate!=='',vat=Math.round(subtotal*Number(s.vatRate||0)/100);
- return {count,net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
+ return {items,count,net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
   title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
 }
 function heading(s,d,invoice,continued){
@@ -115,8 +116,8 @@ export function companyForm(s,invoice){
  function ensure(h){if(y+h>745){finish();start()}}
  start();
  if(invoice){
-  s.lines.forEach((l,i)=>{
-   const row=cells([l.ref,l.hs,l.origin,l.description,l.qty,l.uom,money(Math.round(l.price*100)),money(d.totals[i])],widths);
+  d.items.forEach((l,i)=>{
+   const row=cells([l.ref,l.hs,l.origin,l.description+(l.sample?(l.foc?' (FOC sample)':' (sample)'):'')+(l.sample&&l.declared!==''&&l.declared!=null?' · Declared unit value '+s.currency+' '+money(Math.round(l.declared*100)):''),l.qty,l.uom,money(l.foc?0:Math.round(l.price*100)),money(d.totals[i])],widths);
    ensure(row.h);body+=drawRow(x,y,widths,row,false);y+=row.h
   })
  }else{
@@ -146,10 +147,12 @@ export function companyForm(s,invoice){
    }
   }
  }
- ensure(invoice?144:95);
+ const spelled=invoice?wrap('Amount in words: '+amountWords(d.total,s.currency),full-10,8,true):[];
+ ensure(invoice?158+10*spelled.length:95);
  if(invoice){
   const sums=[['Sub Total Amount:',money(d.subtotal)],[d.hasVAT?'VAT '+s.vatRate+'%:':'VAT:',d.hasVAT?money(d.vat):''],['Total Amount in '+s.currency+':',money(d.total)]];
   for(const [label,v] of sums){body+=box(x,y,full-71,14)+box(x+full-71,y,71,14)+text(x+5,y+10,label,8,true)+text(x+full-4,y+10,v,8,true,'end');y+=14}
+  body+=block(x+5,y+12,spelled,8,true);y+=14+10*(spelled.length-1);
  }else{
   const w=[widths.slice(0,8).reduce((a,b)=>a+b,0),...widths.slice(8)];
   const total=cells(['',d.count+' Pallets',d.net,d.gross],w);body+=drawRow(x,y,w,total,true);y+=total.h
