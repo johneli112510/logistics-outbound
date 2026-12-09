@@ -6,3 +6,10 @@
   "d1_databases": [{ "binding": "DB", "database_name": "logistics-outbound-db", "database_id": "df5f1ff8-dcd0-4c86-a77b-e9d6722ae2b4" }],
   "r2_buckets": [{ "binding": "POD", "bucket_name": "logistics-outbound-pod" }]
 }
+{
+  // ...
+  "vars": {
+    "STAFF_USERS": "{\"coordinator\":\"<EA1988ea2023?>\"}"
+  },
+  // ...
+}
