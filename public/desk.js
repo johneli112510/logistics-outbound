@@ -1,8 +1,9 @@
+import {fixed,currencyCodes} from './currency.js';
 import {unitPrice,missingFields} from './draft-fields.js';
 import {shippingChoices,itemChoices} from './saved-fields.js';
 import {companyForm,receipt} from './forms.js';
 import {alignSampleNumbers,sampleDelivery,nextTruckNumber,truckNumberFields,allocated,partProgress,partValue,truckShipment,combinedShipment} from './delivery.js';
-import {columns,importLines} from './csv.js';
+import {columns,importLines,allocationTemplate,importAllocations} from './csv.js';
 const app=document.querySelector('#app'),msg=document.querySelector('#msg'),paper=document.querySelector('#paper');
 import {esc,labels,docs,documentHTML} from './documents.js';
 const defaultShipper='Store Makers Interiors LLC\nDubai, United Arab Emirates\nTRN No. 100000327500003';
@@ -28,8 +29,10 @@ const btn=(a,title,data='',primary=false)=>'<button type="button" data-action="'
 const options=(vals,v)=>vals.map(x=>'<option '+(String(x)===String(v)?'selected':'')+'>'+esc(x)+'</option>').join('');
 const entryField=(k,v,path=k)=>k==='shipper'?'<label>Saved shipper<select id="shipper-choice"><option value="">Select a saved shipper</option>'+suggested('shipper').map((item,index)=>'<option value="'+index+'">'+esc(item.replaceAll('\n',' · '))+'</option>').join('')+'</select></label><label>Shipper and address<textarea data-path="shipper" rows="4">'+esc(v)+'</textarea></label>':'<label>'+esc(labels[k]||k)+(['consignee','shipper'].includes(k)?'<textarea data-path="'+path+'" rows="4">'+esc(v)+'</textarea>':k==='kind'?'<select data-path="'+path+'">'+options(['Local','Export','FOC sample'],v)+'</select>':'<input '+(choiceKey[k]?'list="choices-'+choiceKey[k]+'" ':'')+(['dispatch','eta','orderDate','issued'].includes(k)?'type="date" ':'')+'data-path="'+path+'" value="'+esc(v)+'">')+'</label>';
 function field(k,v,path=k){
+ if(k==='currency')return '<label>Currency<select data-path="currency">'+options([...new Set([...currencyCodes,...(v?[v]:[])])],v)+'</select></label>';
+
  const entry=entryField(k,v,path);
- if(!shippingChoices.includes(k)&&!itemChoices.includes(k)&&k!=='summaryHS')return entry;
+ if(!shippingChoices.includes(k)&&k!=='summaryHS')return entry;
  const values=suggested(k==='summaryHS'?'hs':k);
  if(!values.length)return entry;
  return '<div><label>Saved '+esc(labels[k]||k)+'<select data-saved-path="'+esc(path)+'"><option value="">Choose saved value</option>'+
@@ -61,15 +64,15 @@ function truck(t,i){
   const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+grid(keys,part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
   return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+grid(keys,load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
- return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
+ return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
 function partBalance(l,i){
  const p=partProgress(s,i),prior=l.priorParts||0,points=(l.priorPoints||0)+p.points;
  l={...l,price:unitPrice(l.price)};
  if(!Number(l.qty)||!Number.isFinite(points)||!Number.isFinite(Number(l.price))||!Number.isFinite(Number(l.netAmount||0)))return '<tr><td colspan="6">Enter a valid percentage and price to calculate the staged balance.</td></tr>';
  const remaining=Number(l.partCount)-prior-p.count;
- const amount=partValue(l,10000)-partValue(l,points);
- return '<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>1 unit / '+esc(l.partCount)+' parts</td><td>'+prior+' parts</td><td>'+p.count+' parts</td><td>'+remaining+' parts · '+(points/100)+'% billed · '+esc(s.currency)+' '+(amount/100).toFixed(2)+' remaining</td></tr>';
+ const amount=partValue(l,10000,s.currency)-partValue(l,points,s.currency);
+ return '<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>1 unit / '+esc(l.partCount)+' parts</td><td>'+prior+' parts</td><td>'+p.count+' parts</td><td>'+remaining+' parts · '+(points/100)+'% billed · '+esc(s.currency)+' '+fixed(amount,s.currency)+' remaining</td></tr>';
 }
 function balance(){
  const packed=allocated(s);
@@ -207,7 +210,14 @@ app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.ta
  return
 }const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount'].includes(key))summary.innerHTML=balance()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-app.addEventListener('change',async e=>{if(e.target.dataset.savedPath){
+app.addEventListener('change',async e=>{if(e.target.hasAttribute('data-allocation-csv')){
+ const input=e.target,file=input.files[0];if(!file)return;
+ await run(async()=>{
+  if(file.size>450000)throw Error('CSV exceeds 450 KB');
+  const i=Number(input.dataset.allocationCsv),loads=importAllocations(await file.text(),s,i);
+  s.trucks[i].loads.push(...loads);dirty=true;render();notice(loads.length+' allocations added to Truck '+(i+1)+'. Save the draft to keep them.');
+ });input.value='';return
+}if(e.target.dataset.savedPath){
  const path=e.target.dataset.savedPath,k=path.split('.').at(-1);
  if(e.target.value==='')return;
  const input=app.querySelector('[data-path="'+path+'"]');
@@ -244,6 +254,10 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
  if(a==='sample'){if(s.lines.length===1&&!s.lines[0].ref&&!s.lines[0].description&&!s.trucks.length)s.lines=[];s.lines.push({...blankLine(),sample:true,foc:true,declared:''});dirty=true}
  if(a==='line'){s.lines.push(blankLine());dirty=true}
  if(a==='dropLine'){if(s.trucks.some(t=>t.loads.some(l=>l.line===i)))throw Error('Remove allocations for this line first');s.lines.splice(i,1);s.trucks.forEach(t=>t.loads.forEach(l=>{if(l.line>i)l.line--}));dirty=true}
+ if(a==='allocation-template'){
+  const url=URL.createObjectURL(new Blob([allocationTemplate(s.lines)],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='Truck-'+(i+1)+'-allocations.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return
+ }
  if(a==='truck'){
   const numbers=Object.fromEntries(truckNumberFields.map(key=>[key,nextTruckNumber(s,key)]));
   s.trucks.push({plate:'',driver:'',loads:[],...numbers});dirty=true

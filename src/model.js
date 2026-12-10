@@ -1,3 +1,4 @@
+import {digits} from '../public/currency.js';
 import {unitPrice} from '../public/draft-fields.js';
 import {partProgress,alignSampleNumbers} from '../public/delivery.js';
 export function check(ok,message,status=400){if(!ok)throw Object.assign(new Error(message),{status})}
@@ -23,14 +24,14 @@ export function draft(input,previous,partial=false){
   check(s.numberBase.length<=50,'Document number base exceeds 50 characters');
   check(Array.isArray(input.lines)&&input.lines.length<=200,'Maximum 200 order and sample lines');
   if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
-  s.lines=input.lines.map((o,i)=>{const l=clean(o,lineFields);must(l.description,'Description');must(l.ref,'Reference');must(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,2,99999999,'approved line amount');l.qty=absent(o.qty)?'':decimal(o.qty,3,100000,'quantity');check(absent(l.qty)||l.qty>0,'Quantity must be positive');l.price=absent(o.price)?'':decimal(unitPrice(o.price),2,99999999,'unit price');
+  s.lines=input.lines.map((o,i)=>{const l=clean(o,lineFields);must(l.description,'Description');must(l.ref,'Reference');must(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,digits(s.currency),99999999,'approved line amount');l.qty=absent(o.qty)?'':decimal(o.qty,3,100000,'quantity');check(absent(l.qty)||l.qty>0,'Quantity must be positive');l.price=absent(o.price)?'':decimal(unitPrice(o.price),digits(s.currency),99999999,'unit price');
   if(o.partCount){
    l.partCount=Number(o.partCount);
    check((absent(l.qty)||l.qty===1)&&!o.sample&&Number.isInteger(l.partCount)&&l.partCount>=2&&l.partCount<=10000,'Part delivery requires one ordered unit and at least two whole parts.');
    l.priorParts=previous?.parentId?(previous.lines[i]?.priorParts||0):0;
    l.priorPoints=previous?.parentId?(previous.lines[i]?.priorPoints||0):0;
   }
-  if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,2,1000000,'declared unit value')}
+  if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,digits(s.currency),1000000,'declared unit value')}
   return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
   s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');

@@ -1,6 +1,7 @@
+import {digits} from './currency.js';
 export function unitPrice(value){
  const text=String(value??'').trim();
- return /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(text)?text.replaceAll(',',''):text;
+ return /^\d{1,3}(,\d{3})+(\.\d{1,3})?$/.test(text)?text.replaceAll(',',''):text;
 }
 export function missingFields(s,dispatch=false){
  const fields=[];
@@ -9,7 +10,7 @@ export function missingFields(s,dispatch=false){
  if(dispatch){need(s,'destination');need(s,'dispatch')}
  s.lines.forEach((l,i)=>{
   for(const k of ['ref','description','uom','qty','price'])need(l,k,'lines.'+i+'.');
-  if(l.price!==''&&!/^\d{1,8}(\.\d{1,2})?$/.test(unitPrice(l.price)))fields.push('lines.'+i+'.price');
+  if(l.price!==''&&!new RegExp('^\\d{1,8}(\\.\\d{1,'+digits(s.currency)+'})?$').test(unitPrice(l.price)))fields.push('lines.'+i+'.price');
  });
  s.trucks.forEach((t,i)=>{
   const path='trucks.'+i+'.';need(t,'plate',path);if(dispatch)need(t,'driver',path);

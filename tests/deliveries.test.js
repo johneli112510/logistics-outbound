@@ -55,7 +55,7 @@ test('two dated deliveries, partial value, FOC, snapshots, duplicates, retry, ba
 test('amount in words uses printed cents and currency',()=>{
  assert.equal(amountWords(6310612,'AED'),'Sixty-three thousand one hundred six UAE dirhams and twelve fils only');
  assert.equal(amountWords(101,'USD'),'One US dollar and one cent only');
- assert.equal(amountWords(0,'AED'),'Zero UAE dirhams only');assert.match(amountWords(1050,'SAR'),/Ten SAR and 50\/100 only/)
+ assert.equal(amountWords(0,'AED'),'Zero UAE dirhams only');assert.match(amountWords(1050,'SAR'),/Ten Saudi riyals and fifty halalas only/)
 });
 test('Arabic forms and receipt freeze the selected staff signature while English remains available',async()=>{
  const env=fixture(),api=client(env);
@@ -272,4 +272,21 @@ test('incomplete drafts save independently; completed grouped prices print as mi
  assert.ok((await api(path+'/documents')).data[1].includes('1,250,000.50'));
  const invalid=await api('/'+b.data.id,'PUT',{...complete,orderNo:'BAD',lines:[{...line,price:'12,50.00'}]},1);
  assert.equal(invalid.status,400);
+});
+test('KWD invoice retains three decimals when calculating VAT on allocated goods',async()=>{
+ const api=client(fixture());
+ const r=await api('','POST',{...order,currency:'KWD',vatRate:'5',lines:[{...line,price:'10.125',qty:2,netAmount:''}],trucks:[{plate:'A',loads:[{line:0,qty:2}]}]});
+ const path='/'+r.data.id;assert.equal((await api(path+'/issue','POST',undefined,1)).status,200);
+ const invoice=(await api(path+'/documents')).data[1];
+ for(const amount of ['20.250','1.013','21.263'])assert.ok(invoice.includes(amount));
+});
+test('truck bulk CSV matches exact BOQ references and validates before appending',async()=>{
+ const {allocationTemplate,importAllocations}=await import('../public/csv.js');
+ const s={lines:[{ref:'01.10',qty:2},{ref:'1.1',qty:4}],trucks:[{loads:[]}]};
+ assert.ok(allocationTemplate(s.lines).includes('"01.10"'));
+ const csv='boq_ref,qty,pallet\n1.1,2,B\n01.10,1,A';
+ assert.deepEqual(importAllocations(csv,s,0).map(l=>l.line),[1,0]);
+ assert.throws(()=>importAllocations(csv+'\n01.1,1,C',s,0),/Unknown BOQ/);
+ assert.throws(()=>importAllocations(csv+'\n01.10,2,C',s,0),/balance/);
+ assert.deepEqual(s.trucks[0].loads,[]);
 });

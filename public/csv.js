@@ -1,5 +1,5 @@
 export const columns=['ref','description','hs','origin','uom','qty','price'];
-export function importLines(text){
+function parse(text,required,allowed,limit){
   const rows=[];let row=[],cell='',quoted=false,closed=false;
   text=text.replace(/^\uFEFF/,'');
   for(let i=0;i<text.length;i++){
@@ -10,7 +10,40 @@ export function importLines(text){
     else{if(closed||c==='"')throw Error('Malformed CSV quoting');cell+=c}
   }
   if(quoted)throw Error('Unclosed CSV quote');row.push(cell.trim());if(row.some(Boolean))rows.push(row);
-  const names=rows.shift()||[];if(new Set(names).size!==names.length||columns.some(k=>!names.includes(k)))throw Error('CSV must include '+columns.join(', '));
-  if(!rows.length||rows.length>200)throw Error('Import 1–200 lines');
-  return rows.map((r,i)=>{if(r.length!==names.length)throw Error('Wrong number of fields on line '+(i+2));return Object.fromEntries(columns.map(k=>[k,r[names.indexOf(k)]]))})
+  const names=rows.shift()||[];if(new Set(names).size!==names.length||required.some(k=>!names.includes(k)))throw Error('CSV must include '+required.join(', '));
+  if(!rows.length||rows.length>limit)throw Error('Import 1–'+limit+' rows');
+  return rows.map((r,i)=>{if(r.length!==names.length)throw Error('Wrong number of fields on line '+(i+2));return Object.fromEntries(allowed.filter(k=>names.includes(k)).map(k=>[k,r[names.indexOf(k)]]))})
+}
+export const importLines=text=>parse(text,columns,columns,200);
+const allocationColumns=['boq_ref','qty','packUom','drawing','pallet','dimensions','netKg','grossKg','partDescription','percent'];
+export function allocationTemplate(lines){
+ const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+ return '\uFEFF'+[allocationColumns,...lines.filter(l=>l.ref).map(l=>allocationColumns.map((_,i)=>i===0?quote(l.ref):''))].map(row=>row.join(',')).join('\r\n')+'\r\n';
+}
+export function importAllocations(text,s,index){
+ const rows=parse(text,['boq_ref','qty'],allocationColumns,400);
+ const counts=s.lines.map(()=>0),points=s.lines.map(l=>Number(l.priorPoints||0));
+ for(const truck of s.trucks)for(const a of truck.loads){counts[a.line]+=Number(a.qty);points[a.line]+=Math.round(Number(a.percent||0)*100)}
+ const loads=[];
+ for(const [i,row] of rows.entries()){
+  if(!row.qty&&Object.entries(row).every(([k,v])=>k==='boq_ref'||!v))continue;
+  const fail=msg=>{throw Error('Allocation CSV row '+(i+2)+': '+msg)};
+  const matches=s.lines.map((l,j)=>l.ref.trim()===row.boq_ref&&row.boq_ref?j:-1).filter(j=>j!==-1);
+  if(matches.length!==1)fail(matches.length?'BOQ reference is ambiguous':'Unknown BOQ reference '+row.boq_ref);
+  const line=matches[0],item=s.lines[line];
+  if(!/^\d+$/.test(row.qty)||Number(row.qty)<1||Number(row.qty)>100000)fail('Enter a positive whole quantity');
+  const qty=Number(row.qty);counts[line]+=qty;
+  for(const k of ['netKg','grossKg'])if(row[k]&&!/^\d{1,8}(\.\d{1,3})?$/.test(row[k]))fail('Invalid '+k);
+  if(item.partCount){
+   if(qty!==1||!row.partDescription||!/^\d{1,3}(\.\d{1,2})?$/.test(row.percent)||Number(row.percent)<=0)fail('Staged parts need quantity 1, a description and a positive billing percentage');
+   points[line]+=Math.round(Number(row.percent)*100);
+   const parts=counts[line]+Number(item.priorParts||0);
+   if(parts>Number(item.partCount)||points[line]>10000||(parts===Number(item.partCount))!==(points[line]===10000))fail('Check remaining parts and percentage');
+  }else if(counts[line]>Number(item.qty))fail('Quantity exceeds the remaining order balance');
+  const {boq_ref,...fields}=row;
+  loads.push({...fields,line,qty,parts:[]});
+ }
+ if(!loads.length)throw Error('Enter quantities for the BOQ references to import.');
+ if(s.trucks[index].loads.length+loads.length>400)throw Error('Maximum 400 allocations per truck');
+ return loads;
 }

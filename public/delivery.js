@@ -1,3 +1,4 @@
+import {minor,factor,fixed,digits} from './currency.js';
 // Quantities are recorded in thousandths, money in hundredths.
 export const units=n=>Math.round(Number(n)*1000);
 export const cents=n=>Math.round(Number(n)*100);
@@ -9,18 +10,18 @@ export function allocated(s) {
 function roundedRatio(value,numerator,denominator){
   return Number((2n*BigInt(value)*BigInt(numerator)+BigInt(denominator))/(2n*BigInt(denominator)));
 }
-export function lineValue(l,q){
+export function lineValue(l,q,currency){
   if(!q||l.foc)return 0;
   return l.netAmount!==''&&l.netAmount!=null
-    ?roundedRatio(cents(l.netAmount),q,units(l.qty))
-    :roundedRatio(cents(l.price),q,1000);
+    ?roundedRatio(minor(l.netAmount,currency),q,units(l.qty))
+    :roundedRatio(minor(l.price,currency),q,1000);
 }
 export function partProgress(s,i){
  const loads=s.trucks.flatMap(t=>t.loads.filter(a=>a.line===i));
  return {count:loads.length,points:loads.reduce((sum,a)=>sum+Math.round(Number(a.percent||0)*100),0)};
 }
-export function partValue(line,points){
- return roundedRatio(lineValue(line,1000),points,10000);
+export function partValue(line,points,currency){
+ return roundedRatio(lineValue(line,1000,currency),points,10000);
 }
 // Round cumulative percentages once, then allocate the difference to each physical part.
 function pricedTrucks(s){
@@ -29,7 +30,7 @@ function pricedTrucks(s){
   const l=s.lines[a.line];
   if(!l?.partCount)return a;
   const before=progress[a.line];progress[a.line]+=Math.round(Number(a.percent||0)*100);
-  return {...a,stageAmount:a.stageAmount??(partValue(l,progress[a.line])-partValue(l,before))};
+  return {...a,stageAmount:a.stageAmount??(partValue(l,progress[a.line],s.currency)-partValue(l,before,s.currency))};
  })}));
 }
 export function invoiceItems(s){
@@ -37,7 +38,7 @@ export function invoiceItems(s){
   const trucks=pricedTrucks(s);
   return s.lines.flatMap((l,i)=>l.partCount?trucks.flatMap(t=>t.loads.filter(a=>a.line===i).map(a=>({...l,
     description:l.description+' · '+a.partDescription+' ('+a.percent+'%)',qty:1,uom:a.packUom||'Part',
-    price:a.stageAmount/100,amount:a.stageAmount}))):amounts[i]>0?[{...l,qty:amounts[i]/1000,amount:lineValue(l,amounts[i])}]:[]);
+    price:a.stageAmount/factor(s.currency),amount:a.stageAmount}))):amounts[i]>0?[{...l,qty:amounts[i]/1000,amount:lineValue(l,amounts[i],s.currency)}]:[]);
 }
 export function remainingLines(s){
   const amounts=allocated(s);
@@ -49,7 +50,7 @@ export function remainingLines(s){
     const remaining=units(l.qty)-amounts[i];
     if(l.sample||remaining<=0)return [];
     const next={...l,orderedQty:l.orderedQty??l.qty,qty:remaining/1000};
-    if(l.netAmount!==''&&l.netAmount!=null)next.netAmount=((cents(l.netAmount)-lineValue(l,amounts[i]))/100).toFixed(2);
+    if(l.netAmount!==''&&l.netAmount!=null)next.netAmount=fixed(minor(l.netAmount,s.currency)-lineValue(l,amounts[i],s.currency),s.currency);
     return [next];
   })
 }
@@ -63,10 +64,10 @@ function words(n){
 }
 export function amountWords(amount,currency){
   if(!Number.isSafeInteger(amount)||amount<0)throw Error('The invoice total exceeds the supported range.');
-  const whole=Math.floor(amount/100),fraction=amount%100;
-  const names={AED:['UAE dirham','UAE dirhams','fil','fils'],USD:['US dollar','US dollars','cent','cents'],EUR:['euro','euros','cent','cents'],GBP:['pound sterling','pounds sterling','penny','pence']};
+  const whole=Math.floor(amount/factor(currency)),fraction=amount%factor(currency);
+  const names={BHD:['Bahraini dinar','Bahraini dinars','fil','fils'],KWD:['Kuwaiti dinar','Kuwaiti dinars','fil','fils'],OMR:['Omani rial','Omani rials','baisa','baisa'],SAR:['Saudi riyal','Saudi riyals','halala','halalas'],QAR:['Qatari riyal','Qatari riyals','dirham','dirhams'],AED:['UAE dirham','UAE dirhams','fil','fils'],USD:['US dollar','US dollars','cent','cents'],EUR:['euro','euros','cent','cents'],GBP:['pound sterling','pounds sterling','penny','pence']};
   const unit=names[currency];
-  const result=unit?words(whole)+' '+unit[whole===1?0:1]+(fraction?' and '+words(fraction)+' '+unit[fraction===1?2:3]:''):words(whole)+' '+currency+' and '+String(fraction).padStart(2,'0')+'/100';
+  const result=unit?words(whole)+' '+unit[whole===1?0:1]+(fraction?' and '+words(fraction)+' '+unit[fraction===1?2:3]:''):words(whole)+' '+currency+' and '+String(fraction).padStart(digits(currency),'0')+'/'+factor(currency);
   return result[0].toUpperCase()+result.slice(1)+' only';
 }
 
@@ -110,8 +111,8 @@ export function truckShipment(s,index){
   const packed=allocated({...s,trucks:[truck]});
   const lines=s.lines.map((line,i)=>{
     if(!packed[i]||line.partCount)return line;
-    const amount=lineValue(line,before[i]+packed[i])-lineValue(line,before[i]);
-    return {...line,qty:packed[i]/1000,netAmount:(amount/100).toFixed(2)};
+    const amount=lineValue(line,before[i]+packed[i],s.currency)-lineValue(line,before[i],s.currency);
+    return {...line,qty:packed[i]/1000,netAmount:fixed(amount,s.currency)};
   });
   const deliverySuffix=s.delivery>1?'-'+s.delivery:'';
   const suffix='-T'+String(index+1).padStart(2,'0');
@@ -134,11 +135,11 @@ export function combinedShipment(s,indexes){
   s.trucks.forEach((truck,i)=>{
     const quantities=allocated({...s,trucks:[truck]});
     quantities.forEach((qty,j)=>{
-      if(qty&&selected.has(i))amounts[j]+=lineValue(s.lines[j],before[j]+qty)-lineValue(s.lines[j],before[j]);
+      if(qty&&selected.has(i))amounts[j]+=lineValue(s.lines[j],before[j]+qty,s.currency)-lineValue(s.lines[j],before[j],s.currency);
       before[j]+=qty;
     });
   });
-  scoped.lines=s.lines.map((line,j)=>sums[j]&&!line.partCount?{...line,qty:sums[j]/1000,netAmount:(amounts[j]/100).toFixed(2)}:line);
+  scoped.lines=s.lines.map((line,j)=>sums[j]&&!line.partCount?{...line,qty:sums[j]/1000,netAmount:fixed(amounts[j],s.currency)}:line);
   for(const field of ['transportMode','clearingFrom','clearingTo']){
     scoped[field]=[...new Set(trucks.map(t=>t[field]||s[field]).filter(Boolean))].join(' / ');
   }

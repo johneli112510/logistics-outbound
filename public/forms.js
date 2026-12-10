@@ -1,3 +1,4 @@
+import {minor,formatMoney} from './currency.js';
 import {arabic,mirror,translate} from './arabic.js';
 import {invoiceItems,amountWords} from './delivery.js';
 import {physicalParts,packingBlocks} from './packing.js';
@@ -6,7 +7,7 @@ function background(s){return picture(imageFor(s,'letterheadImage')||defaultLett
 
 const width=595.28,height=841.89;
 const xml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-const money=c=>(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+
 const date=v=>v?String(v).split('-').reverse().join('/'):'';
 const line=(x,y,x2,y2)=>'<line x1="'+x+'" y1="'+y+'" x2="'+x2+'" y2="'+y2+'" stroke="black" stroke-width=".55"/>';
 const box=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="black" stroke-width=".55"/>';
@@ -55,6 +56,7 @@ function details(s,invoice,groups){
   title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
 }
 function heading(s,d,invoice,continued){
+ const money=n=>formatMoney(n,s.currency);
  let html='';
  let y=invoice?102:85;
  if(!continued){
@@ -116,6 +118,7 @@ function printMarks(s,centers,top){
  }).join('');
 }
 export function companyForm(s,invoice,lang='en'){
+ const money=n=>formatMoney(n,s.currency);
  const rtl=lang==='ar';if(rtl)s={...arabic(s),printArabic:true};
  const groups=palletGroups(s),d=details(s,invoice,groups),x=invoice?74:71;
  const widths=invoice?[26,69,54,106,35,30,71,71]:[26,69,42,77,24,29,34,40,72,30,30];
@@ -131,7 +134,7 @@ export function companyForm(s,invoice,lang='en'){
  start();
  if(invoice){
   d.items.forEach((l,i)=>{
-   const row=cells([l.ref,l.hs,l.origin,l.description+(l.sample?(l.foc?' (FOC sample)':' (sample)'):'')+(l.sample&&l.declared!==''&&l.declared!=null?' · Declared unit value '+s.currency+' '+money(Math.round(l.declared*100)):''),l.qty,l.uom,money(l.foc?0:Math.round(l.price*100)),money(d.totals[i])],widths);
+   const row=cells([l.ref,l.hs,l.origin,l.description+(l.sample?(l.foc?' (FOC sample)':' (sample)'):'')+(l.sample&&l.declared!==''&&l.declared!=null?' · Declared unit value '+s.currency+' '+money(minor(l.declared,s.currency)):''),l.qty,l.uom,money(l.foc?0:minor(l.price,s.currency)),money(d.totals[i])],widths);
    ensure(row.h);body+=drawRow(x,y,widths,row,false);y+=row.h
   })
  }else{
