@@ -70,12 +70,27 @@ export function amountWords(amount,currency){
   return result[0].toUpperCase()+result.slice(1)+' only';
 }
 
+export const truckNumberFields=['invoiceNo','packingNo','receiptNo'];
+export function sequenceBase(s){
+ return s.numberBase||(s.invoiceNo&&!s.invoiceNo.startsWith('CI-')?s.invoiceNo.replace(/\.\d+$/,''):'')||s.orderNo;
+}
+export function nextTruckNumber(s,key,end=s.trucks.length){
+ const base=sequenceBase(s);
+ if(!base)return '';
+ let last=Number(s.sequenceStarts?.[key]||0);
+ for(const t of s.trucks.slice(0,end)){
+  const value=t[key]||'',suffix=value.slice(base.length+1);
+  if(value.startsWith(base+'.')&&/^\d{1,12}$/.test(suffix))last=Math.max(last,Number(suffix));
+ }
+ return base+'.'+String(last+1).padStart(2,'0');
+}
 // Keep order-line indexes intact because loads refer to them by position.
 export function truckShipment(s,index){
   const truck=pricedTrucks(s)[index];
   const dispatch=truck.dispatch||s.dispatch;
   if(dispatch)s={...s,issued:dispatch,dispatch};
-  if(s.trucks.length===1)return s;
+  if(s.trucks.length===1)return {...s,invoiceNo:truck.invoiceNo||s.invoiceNo,packingNo:truck.packingNo||s.packingNo,
+    receiptNo:truck.receiptNo||'',pieces:truck.pieces||s.pieces};
   const before=allocated({...s,trucks:s.trucks.slice(0,index)});
   const packed=allocated({...s,trucks:[truck]});
   const lines=s.lines.map((line,i)=>{
@@ -87,8 +102,8 @@ export function truckShipment(s,index){
   const suffix='-T'+String(index+1).padStart(2,'0');
   const number=(base,prefix)=>(base||prefix+s.orderNo+deliverySuffix)+suffix;
   const codes=lines.filter((_,i)=>packed[i]).map(line=>line.hs).filter(Boolean);
-  return {...s,lines,trucks:[truck],pieces:'',wordsAr:'',summaryHS:[...new Set(codes)].join(', '),
-    invoiceNo:number(s.invoiceNo,'CI-'),packingNo:number(s.packingNo,'PL-')};
+  return {...s,lines,trucks:[truck],pieces:truck.pieces||'',receiptNo:truck.receiptNo||'',wordsAr:'',summaryHS:[...new Set(codes)].join(', '),
+    invoiceNo:truck.invoiceNo||number(s.invoiceNo,'CI-'),packingNo:truck.packingNo||number(s.packingNo,'PL-')};
 }
 
 export function combinedShipment(s,indexes){
@@ -119,6 +134,9 @@ export function combinedShipment(s,indexes){
   if(!all){
     scoped.pieces='';scoped.wordsAr='';
     scoped.summaryHS=[...new Set(s.lines.filter((_,i)=>sums[i]).map(l=>l.hs).filter(Boolean))].join(', ');
+  }
+  if(trucks.some(t=>t.pieces)){
+    scoped.pieces=trucks.map(t=>[t.plate,t.pieces||([...new Set(t.loads.flatMap(a=>[a,...(a.parts||[])]).map(a=>a.pallet).filter(Boolean))].length+' pallets')].join(': ')).join(' / ');
   }
   return scoped;
 }

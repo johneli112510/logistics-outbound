@@ -217,3 +217,18 @@ test('one ordered unit ships as three whole parts billed at 25/25/50 percent',as
   else assert.equal(saved.data.lines.length,0);
  }
 });
+test('manual truck references and packing pieces survive issue and advance on the next delivery',async()=>{
+ const {nextTruckNumber}=await import('../public/delivery.js');
+ const api=client(fixture()),base='770-M402454';
+ const trucks=[{...order.trucks[0],invoiceNo:base+'.01',packingNo:base+'.01',receiptNo:base+'.01',pieces:'9 pallets'},
+  {plate:'TRK2',invoiceNo:base+'.02',packingNo:base+'.02',receiptNo:base+'.02',pieces:'2 crates',loads:[{line:0,qty:1}]}];
+ const created=await api('','POST',{...order,numberBase:base,trucks}),path='/'+created.data.id;
+ assert.equal((await api(path+'/issue','POST',undefined,1)).status,200);
+ const {sheets}= (await api(path+'/documents')).data;
+ assert.ok(sheets[0].includes('9 pallets')&&sheets[0].includes(base+'.01'));
+ assert.ok(sheets[6].includes('2 crates')&&sheets[6].includes(base+'.02'));
+ assert.ok(sheets[11].includes('DELIVERY RECEIPT '+base+'.02'));
+ assert.ok(!sheets[6].includes('9 pallets'));
+ const next=(await api(path+'/next','POST')).data;
+ assert.equal(nextTruckNumber(next,'invoiceNo'),base+'.03');
+});

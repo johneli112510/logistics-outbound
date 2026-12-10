@@ -178,7 +178,7 @@ function receiptForTruck(s,lang,truck){
  const d=details(s,false,palletGroups(s));
  const label=(en,ar)=>rtl?ar:en;
  let body='';
- const letterhead='<g data-manual-title="1">'+text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true)+'</g>';
+ const letterhead='<g data-manual-title="1">'+text(55,57,label('DELIVERY RECEIPT','إيصال التسليم')+(s.receiptNo?' '+s.receiptNo:''),14,true)+'</g>';
  const fields=[
   [label('Consignee','المرسل إليه'),s.consignee],[label('Shipper / Exporter','الشاحن / المصدر'),s.shipper],
   [label('Delivery Address','عنوان التسليم'),s.destination],[label('Mode of Transport','وسيلة النقل'),s.transportMode],
