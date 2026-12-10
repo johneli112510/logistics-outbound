@@ -35,9 +35,9 @@ async function route(req,env){
   }
   const now=new Date().toISOString();
   if(p==='/api/shipments'&&method==='POST'){
-    const body={...draft(await formJSON(req)),id:crypto.randomUUID(),stage:'Draft',events:[]};
+    const body={...draft(await formJSON(req),null,true),id:crypto.randomUUID(),stage:'Draft',events:[]};
     check(!body.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
-    body.delivery=1;check(await insert(db,body,body.orderNo,now),'Order, invoice or packing list number already exists',409);
+    body.delivery=1;check(await insert(db,body,body.orderNo||'@delivery/draft/'+body.id,now),'Order, invoice or packing list number already exists',409);
     return json({...body,revision:1},201)
   }
   const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch|next|issue|documents|print-register))?$/);
@@ -46,7 +46,7 @@ async function route(req,env){
   check(!s.deleted,'Document deleted',404);
   if(op==='print-register'&&['GET','POST'].includes(method)){
     if(method==='POST')check(Number(req.headers.get('If-Match'))===row.revision,'Reload this shipment before printing.',409);
-    return printRegister(db,s,method,method==='POST'?await formJSON(req):null,url.searchParams.get('sequence'));
+    return printRegister(db,s,method,method==='POST'?await formJSON(req):null,url.searchParams.get('sequence'),url.searchParams.get('scope'));
   }
   if(method==='GET'&&op==='documents'){
     check(s.snapshot,'No issued copy for this delivery',404);
@@ -64,6 +64,7 @@ async function route(req,env){
     check(result.meta.changes,'Reload the document. If it has a later delivery, delete that delivery first.',409);
     return json({deleted:true});
   }
+  if(s.stage==='Draft'&&method==='POST'&&['issue','dispatch'].includes(op))draft(s,s);
   let pending=null;const oldSnapshot=s.snapshot;
   const group=s.stage==='Draft'&&['issue','dispatch'].includes(op)&&method==='POST'&&req.body?(await formJSON(req)).group:undefined;
   if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req))}
@@ -87,9 +88,9 @@ async function route(req,env){
     updateTruck(s,idx,form.get('status'),form.get('note')||'',pod,actor)
   }else check(false,'Unsupported operation',405);
   if(pending)await env.POD.put(pending.pod.key,pending.file.stream());
-  const storageKey=s.parentId?row.order_no:s.orderNo;
+  const storageKey=s.parentId?row.order_no:s.orderNo||'@delivery/draft/'+s.id;
   const res=await db.prepare('UPDATE shipments SET order_no=?,revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? AND id<>?) AND '+freeNumbers)
-   .bind(storageKey,now,JSON.stringify(s),s.id,row.revision,storageKey,s.id,s.id,s.invoiceNo||'CI-'+s.orderNo,s.packingNo||'PL-'+s.orderNo).run();
+   .bind(storageKey,now,JSON.stringify(s),s.id,row.revision,storageKey,s.id,s.id,s.invoiceNo||null,s.packingNo||null).run();
   if(!res.meta.changes){
     if(pending)await env.POD.delete(pending.pod.key);
     if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);

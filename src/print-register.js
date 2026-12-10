@@ -1,11 +1,12 @@
+import {sampleDelivery,sampleBase} from '../public/delivery.js';
 import {check} from './model.js';
 
-export async function printRegister(db,s,method,input,sequenceKind){
+export async function printRegister(db,s,method,input,sequenceKind,scopeQuery){
  await db.prepare(`CREATE TABLE IF NOT EXISTS print_register (
   kind INTEGER NOT NULL, number TEXT COLLATE NOCASE NOT NULL, shipment TEXT NOT NULL,
   scope TEXT NOT NULL, PRIMARY KEY(kind,number))`).run();
  if(method==='GET'&&sequenceKind){
-  const kind=Number(sequenceKind),base=s.numberBase||s.orderNo;
+  const kind=Number(sequenceKind),base=scopeQuery&&sampleDelivery(s,scopeQuery.split(',').map(i=>s.trucks[Number(i)]).filter(Boolean))?sampleBase(s,['','packingNo','invoiceNo','receiptNo'][kind]):s.numberBase||s.orderNo;
   check([1,2,3].includes(kind),'Invalid document type');
   const prefix=base+'.';
   const row=await db.prepare(`SELECT max(CAST(substr(number,?) AS INTEGER)) last
@@ -26,6 +27,13 @@ export async function printRegister(db,s,method,input,sequenceKind){
   const indexes=scope.split(',').map(Number);
   check(indexes.every((i,j)=>i<s.trucks.length&&(!j||i>indexes[j-1])),'Invalid truck selection');
   check(typeof number==='string'&&number.trim()===number&&number.length>0&&number.length<=60&&!/[\x00-\x1f]/.test(number),'Enter a manual document number of 1–60 characters');
+  const samples=sampleDelivery(s,indexes.map(i=>s.trucks[i]));
+  const prefix=['','SMP-PL-','SMP-CI-','SMP-DR-'][kind];
+  const reserved=/^SMP-(CI|PL|DR)-/i.test(number);
+  if(samples?!number.toUpperCase().startsWith(prefix):reserved){
+   const prior=await db.prepare('SELECT shipment,scope FROM print_register WHERE kind=? AND number=?').bind(kind,number).first();
+   check(prior?.shipment===s.id&&prior.scope===scope,samples?'Use a sample document number starting with '+prefix:'This prefix is reserved for sample documents.');
+  }
   check(!numbers.has(number.toLowerCase())&&!scopes.has(scope),'Each truck document needs a unique number');
   numbers.add(number.toLowerCase());scopes.add(scope);
  }

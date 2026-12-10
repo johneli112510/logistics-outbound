@@ -232,3 +232,44 @@ test('manual truck references and packing pieces survive issue and advance on th
  const next=(await api(path+'/next','POST')).data;
  assert.equal(nextTruckNumber(next,'invoiceNo'),base+'.03');
 });
+test('sample-only truck has distinct document series and cannot reserve order numbers',async()=>{
+ const api=client(fixture());
+ const trucks=[{plate:'SAMPLES',loads:[{line:1,qty:1}]},{plate:'ORDERS',loads:[{line:0,qty:1}]}];
+ const result=await api('','POST',{...order,numberBase:'770-M402454',trucks});
+ assert.equal(result.status,201);
+ const s=result.data,path='/'+s.id+'/print-register';
+ for(const [key,prefix] of [['invoiceNo','CI'],['packingNo','PL'],['receiptNo','DR']])assert.equal(s.trucks[0][key],'SMP-'+prefix+'-770-M402454.01');
+ const save=(scope,number)=>api(path,'POST',{kind:2,entries:[{scope,number}]},1);
+ assert.equal((await save('0','770-M402454.01')).status,400);
+ assert.equal((await save('0',s.trucks[0].invoiceNo)).status,200);
+ assert.equal((await save('1','770-M402454.01')).status,200);
+ assert.equal((await save('1','SMP-CI-770-M402454.02')).status,400);
+ assert.equal((await api(path+'?sequence=2&scope=0')).data.next,2);
+});
+test('recurring shipping values and item descriptions survive edits and deletion',async()=>{
+ const api=client(fixture());
+ const saved=await api('','POST',{...order,terms:'DAP',consignee:'Tower A\nJeddah',goods:'Shopfitting Furniture',goodsAr:'أثاث'});
+ const path='/'+saved.data.id;
+ const edit=await api(path,'PUT',{...saved.data,terms:'EXW'},1);
+ assert.equal(edit.status,200);
+ assert.equal((await api(path,'DELETE',undefined,2)).status,200);
+ const values=(await api('/choices')).data;
+ assert.deepEqual(values.terms,['DAP','EXW']);assert.deepEqual(values.consignee,['Tower A\nJeddah']);
+ assert.ok(values.description.includes(line.description));assert.ok(values.goodsAr.includes('أثاث'));
+});
+test('incomplete drafts save independently; completed grouped prices print as millions',async()=>{
+ const api=client(fixture());
+ const blank={...order,orderNo:'',project:'',customer:'',lines:[{...line,ref:'',description:'',qty:'',price:''}],trucks:[]};
+ const a=await api('','POST',blank),b=await api('','POST',blank);
+ assert.equal(a.status,201);assert.equal(b.status,201);
+ const path='/'+a.data.id;
+ assert.equal((await api(path)).data.lines[0].price,'');
+ assert.equal((await api(path+'/issue','POST',undefined,1)).status,400);
+ const complete={...order,orderNo:'PRICE-CHECK',lines:[{...line,qty:1,netAmount:'',price:'1,250,000.50'}],trucks:[{plate:'A',loads:[{line:0,qty:1}]}]};
+ const edit=await api(path,'PUT',complete,1);assert.equal(edit.status,200);
+ assert.equal(edit.data.lines[0].price,1250000.50);
+ assert.equal((await api(path+'/issue','POST',undefined,2)).status,200);
+ assert.ok((await api(path+'/documents')).data[1].includes('1,250,000.50'));
+ const invalid=await api('/'+b.data.id,'PUT',{...complete,orderNo:'BAD',lines:[{...line,price:'12,50.00'}]},1);
+ assert.equal(invalid.status,400);
+});

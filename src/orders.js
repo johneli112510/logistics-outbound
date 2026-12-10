@@ -1,9 +1,11 @@
+import {shippingChoices,itemChoices} from '../public/saved-fields.js';
 import {check,draft} from './model.js';
 import {remainingLines,truckShipment,combinedShipment,sequenceBase,nextTruckNumber,truckNumberFields} from '../public/delivery.js';
 import {artworkURL,artworkFields} from './artwork.js';
 import {companyForm,receipt} from '../public/forms.js';
 
 export function numbers(s){
+  if(!s.orderNo)return;
   const suffix=s.delivery>1?'-'+s.delivery:'';
   s.invoiceNo ||= 'CI-'+s.orderNo+suffix;
   s.packingNo ||= 'PL-'+s.orderNo+suffix;
@@ -14,10 +16,11 @@ export const freeNumbers=`NOT EXISTS (SELECT 1 FROM shipments
   coalesce(nullif(json_extract(body,'$.invoiceNo'),''),'CI-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE OR
   coalesce(nullif(json_extract(body,'$.packingNo'),''),'PL-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE))`;
 export function remember(s,prior={}){
-  const sets=Object.fromEntries(['hs','origin','uom','shipper','transportMode','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
+  const sets=Object.fromEntries([...shippingChoices,...itemChoices,'hs','origin','uom','shipper','transportMode','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
   const add=(k,v)=>{if(v)sets[k].add(v)};
+  for(const key of shippingChoices)add(key,s[key]);
   add('shipper',s.shipper);add('hs',s.summaryHS);
-  for(const l of s.lines)for(const k of ['hs','origin','uom'])add(k,l[k]);
+  for(const l of s.lines)for(const k of ['hs','origin','uom',...itemChoices])add(k,l[k]);
   for(const t of s.trucks)for(const a of t.loads)add('uom',a.packUom);
   for(const k of ['transportMode','clearingFrom','clearingTo']){
     add(k,s[k]);for(const t of s.trucks)add(k,t[k])
@@ -28,11 +31,10 @@ export async function catalog(db){
   const values=new Map();
   let after='';
   while(true){
-    const {results}=await db.prepare("SELECT id,coalesce(json_extract(body,'$.choices'),body) AS data,json_type(body,'$.choices') AS stored,json_extract(body,'$.transportMode') AS mode,json_extract(body,'$.trucks') AS trucks FROM shipments WHERE id>? ORDER BY id LIMIT 25").bind(after).all();
+    const {results}=await db.prepare("SELECT id,body FROM shipments WHERE id>? ORDER BY id LIMIT 25").bind(after).all();
     for(const row of results){
-      const data=JSON.parse(row.data);
-      const groups=row.stored==='object'?data:remember({...data,lines:data.lines||[],trucks:data.trucks||[]});
-      if(row.stored==='object'&&!groups.transportMode)groups.transportMode=[row.mode,...JSON.parse(row.trucks||'[]').map(t=>t.transportMode)].filter(Boolean);
+      const data=JSON.parse(row.body);
+      const groups=remember({...data,lines:data.lines||[],trucks:data.trucks||[]},data.choices);
       for(const [key,items] of Object.entries(groups)){
         if(!Array.isArray(items))continue;
         if(!values.has(key))values.set(key,new Set());
@@ -46,7 +48,7 @@ export async function catalog(db){
 
 }
 export function edited(before,input){
-  const data=draft(input,before);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
+  const data=draft(input,before,true);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
   if(before.parentId){
     const original=before.lines.filter(l=>!l.sample),incoming=data.lines.filter(l=>!l.sample);
     check(data.orderNo===before.orderNo&&data.currency===before.currency&&original.length===incoming.length,'This delivery inherits its order lines and currency');
@@ -60,7 +62,7 @@ export function edited(before,input){
 export async function insert(db,s,key,now){
   numbers(s);s.choices=remember(s,s.choices);
   const result=await db.prepare('INSERT INTO shipments SELECT ?,?,1,?,? WHERE '+freeNumbers+' AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments WHERE id=? AND json_extract(body,\'$.deleted\') IS NULL)) ON CONFLICT DO NOTHING')
-    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo,s.packingNo,s.parentId||null,s.parentId||null).run();
+    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,s.parentId||null,s.parentId||null).run();
   return result.meta.changes===1
 }
 export async function nextDelivery(db,s,now){
@@ -70,7 +72,8 @@ export async function nextDelivery(db,s,now){
   const previous=await find();if(previous)return {...JSON.parse(previous.body),revision:previous.revision};
   const next={...s,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
   next.numberBase=sequenceBase(s);
-  next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key).split('.').at(-1))-1]));
+  next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,false).split('.').at(-1))-1]));
+  next.sampleStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,true).split('.').at(-1))-1]));
   if(await insert(db,next,key,now))return {...next,revision:1};
   const raced=await find();if(raced)return {...JSON.parse(raced.body),revision:raced.revision};
   // A user may have previously assigned the suggested number to a different delivery.

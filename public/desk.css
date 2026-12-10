@@ -9,3 +9,5 @@ fieldset{border:1px solid #b9c9bf;border-radius:5px;margin:14px 0;padding:12px}l
 #draftPreview{width:min(95vw,940px);max-height:94vh;padding:0;background:#e1e6e2;border:1px solid #9cafa3;border-radius:8px}
 #draftPreview::backdrop{background:#12271fb3}.preview-tools{display:flex;position:sticky;top:0;align-items:center;justify-content:space-between;gap:8px;padding:12px 18px;background:white}.preview-tools h2{margin:0}.preview-note:not(:empty){padding:0 16px}.preview-note:empty{display:none}.preview-pages .company-sheet{display:block;width:calc(100% - 24px);height:auto;max-width:210mm;background:white;margin:12px auto}
 @media print{#draftPreview{display:none}}
+
+#app [aria-invalid="true"]{border:2px solid #b22323;background:#fff4f4}
