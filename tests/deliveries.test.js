@@ -135,3 +135,20 @@ test('startup distinguishes missing DB from missing POD',async()=>{
  delete env.DB;
  assert.match((await api('')).data.error,/DB/);
 });
+test('deleting an issued test delivery preserves choices and releases document references',async()=>{
+ const api=client(fixture());
+ const body={...order,trucks:order.trucks.map(t=>({...t,clearingFrom:'Saved agent',transportMode:'Test road'}))};
+ const saved=await api('','POST',body),path='/'+saved.data.id;
+ const issued=await api(path+'/issue','POST',undefined,1);
+ const child=await api(path+'/next','POST');
+ assert.equal((await api(path,'DELETE',undefined,issued.data.revision)).status,409);
+ assert.equal((await api('/'+child.data.id,'DELETE',undefined,1)).status,200);
+ assert.equal((await api(path,'DELETE',undefined,1)).status,409);
+ assert.equal((await api(path,'DELETE',undefined,issued.data.revision)).status,200);
+ assert.equal((await api(path+'/documents')).status,404);
+ assert.deepEqual((await api('')).data,[]);
+ const choices=(await api('/choices')).data;
+ assert.deepEqual(choices.clearingFrom,['Saved agent']);
+ assert.deepEqual(choices.transportMode,['Test road']);
+ assert.equal((await api('','POST',body)).status,201);
+});

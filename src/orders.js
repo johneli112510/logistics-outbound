@@ -25,19 +25,25 @@ export function remember(s,prior={}){
   return Object.fromEntries(Object.entries(sets).map(([k,values])=>[k,[...values]]))
 }
 export async function catalog(db){
-  // Select only distinct dropdown values. Include older rows created before catalogs existed.
-  const query=`WITH values_used(kind,value) AS (
-   SELECT category.key,entry.value FROM shipments,json_each(body,'$.choices') category,json_each(category.value) entry
-   UNION SELECT field.key,field.value FROM shipments,json_each(body) field WHERE field.key IN ('transportMode','clearingFrom','clearingTo')
-   UNION SELECT field.key,field.value FROM shipments,json_each(body,'$.trucks') truck,json_each(truck.value) field WHERE field.key IN ('transportMode','clearingFrom','clearingTo')
-   UNION SELECT 'shipper',json_extract(body,'$.shipper') FROM shipments
-   UNION SELECT 'hs',json_extract(body,'$.summaryHS') FROM shipments
-   UNION SELECT field.key,field.value FROM shipments,json_each(body,'$.lines') item,json_each(item.value) field WHERE field.key IN ('hs','uom','origin')
-   UNION SELECT 'uom',json_extract(load.value,'$.packUom') FROM shipments,json_each(body,'$.trucks') truck,json_each(truck.value,'$.loads') load
-  ) SELECT kind,value FROM values_used WHERE value IS NOT NULL AND value<>'' ORDER BY kind,value`;
-  const result=await db.prepare(query).all(),combined={};
-  for(const {kind,value} of result.results)(combined[kind]??=[]).push(value);
-  return combined
+  const values=new Map();
+  let after='';
+  while(true){
+    const {results}=await db.prepare("SELECT id,coalesce(json_extract(body,'$.choices'),body) AS data,json_type(body,'$.choices') AS stored,json_extract(body,'$.transportMode') AS mode,json_extract(body,'$.trucks') AS trucks FROM shipments WHERE id>? ORDER BY id LIMIT 25").bind(after).all();
+    for(const row of results){
+      const data=JSON.parse(row.data);
+      const groups=row.stored==='object'?data:remember({...data,lines:data.lines||[],trucks:data.trucks||[]});
+      if(row.stored==='object'&&!groups.transportMode)groups.transportMode=[row.mode,...JSON.parse(row.trucks||'[]').map(t=>t.transportMode)].filter(Boolean);
+      for(const [key,items] of Object.entries(groups)){
+        if(!Array.isArray(items))continue;
+        if(!values.has(key))values.set(key,new Set());
+        for(const item of items)if(typeof item==='string'&&item)values.get(key).add(item);
+      }
+      after=row.id;
+    }
+    if(results.length<25)break;
+  }
+  return Object.fromEntries([...values].map(([key,items])=>[key,[...items].sort()]));
+
 }
 export function edited(before,input){
   const data=draft(input);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
@@ -53,8 +59,8 @@ export function edited(before,input){
 }
 export async function insert(db,s,key,now){
   numbers(s);s.choices=remember(s,s.choices);
-  const result=await db.prepare('INSERT INTO shipments SELECT ?,?,1,?,? WHERE '+freeNumbers+' ON CONFLICT DO NOTHING')
-    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo,s.packingNo).run();
+  const result=await db.prepare('INSERT INTO shipments SELECT ?,?,1,?,? WHERE '+freeNumbers+' AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments WHERE id=? AND json_extract(body,\'$.deleted\') IS NULL)) ON CONFLICT DO NOTHING')
+    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo,s.packingNo,s.parentId||null,s.parentId||null).run();
   return result.meta.changes===1
 }
 export async function nextDelivery(db,s,now){
