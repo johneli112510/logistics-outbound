@@ -105,6 +105,14 @@ function drawRow(x,y,widths,row,header,merges){
  return html
 }
 function imageFor(s,key){const v=s[key];return /^artwork\/(letterheadImage|stampImage|signatureImage)\/[a-f0-9-]{36}\.(png|jpg)$/.test(v)?'/api/shipments/'+v:''}
+// Place artwork in page coordinates, outside any text or header scaling.
+const markWidth=55*width/210,markHeight=30*height/297;
+function printMarks(s,centers,top){
+ return ['stampImage','signatureImage'].map((key,i)=>{
+  const src=imageFor(s,key);
+  return src?picture(src,centers[i]-markWidth/2,top,markWidth,markHeight).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"'):'';
+ }).join('');
+}
 export function companyForm(s,invoice,lang='en'){
  const rtl=lang==='ar';if(rtl)s={...arabic(s),printArabic:true};
  const groups=palletGroups(s),d=details(s,invoice,groups),x=invoice?74:71;
@@ -152,7 +160,8 @@ export function companyForm(s,invoice,lang='en'){
   }
  }
  const spelled=invoice?wrap('Amount in words: '+(rtl&&s.wordsAr?s.wordsAr:amountWords(d.total,s.currency)),full-10,8,true):[];
- ensure(invoice?158+10*spelled.length:95);
+ const signH=markHeight/.92+22;
+ ensure(invoice?signH+108+10*spelled.length:signH+40);
  if(invoice){
   const sums=[['Sub Total Amount:',money(d.subtotal)],[d.hasVAT?'VAT '+s.vatRate+'%:':'VAT:',d.hasVAT?money(d.vat):''],['Total Amount in '+s.currency+':',money(d.total)]];
   for(const [label,v] of sums){body+=box(x,y,full-71,14)+box(x+full-71,y,71,14)+text(x+5,y+10,label,8,true)+text(x+full-4,y+10,v,8,true,'end');y+=14}
@@ -161,12 +170,12 @@ export function companyForm(s,invoice,lang='en'){
   const w=[widths.slice(0,8).reduce((a,b)=>a+b,0),...widths.slice(8)];
   const total=cells(['',d.count+' Pallets',d.net,d.gross],w);body+=drawRow(x,y,w,total,true);y+=total.h
  }
- y+=invoice?46:22;const signH=invoice?59:46;
+ y+=invoice?46:22;
  body+=box(x,y,full/2,signH)+box(x+full/2,y,full/2,signH)+text(x+5,y+10,'COMPANY STAMP:',9,true)+text(x+full/2+5,y+10,'SIGNATURE:',9,true);
- const marks=[['stampImage',x+full/4-75],['signatureImage',x+3*full/4-75]];
- for(const [key,left] of marks){const src=imageFor(s,key);if(src)body+=picture(src,rtl?width-left-150:left,y+13,150,signH-26).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
+ const centers=[x+full/4,x+3*full/4].map(center=>rtl?width-center:center);
+ const marks=printMarks(s,centers,47+.92*(y+16));
  finish();
- return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g></svg>').join('')
+ return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g>'+(i===pages.length-1?marks:'')+'</svg>').join('')
 }
 export function receipt(s,lang='en'){
  if(s.consolidated)return receiptForTruck(s,lang,null);
@@ -193,16 +202,17 @@ function receiptForTruck(s,lang,truck){
  body+=drawRow(65,y,widths,head,true);y+=head.h;
  const row=cells([s.pieces||(d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
  body+=drawRow(65,y,widths,row,false);y+=row.h+1;
- for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+12,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
  const hasArtwork=imageFor(s,'stampImage')||imageFor(s,'signatureImage');
- const height=y+(hasArtwork?52:3);
- const headerScale=Math.min(1,288/height);
+ const reserved=hasArtwork?markHeight/.9+8:0;
+ const headerScale=Math.min(1,(288-reserved)/(y+3));
  body=letterhead+'<g transform="translate(0 76) scale(1 '+headerScale+')">'+body+'</g>';
- const handoverTop=84+height*headerScale;
+ const markTop=76+(y+3)*headerScale+4;
+ const marks=printMarks(s,rtl?[414,181]:[181,414],55+.9*markTop);
+ const handoverTop=84+(y+3)*headerScale+reserved;
  body+=handover(s,label,handoverTop);
 
  if(s.stage==='Draft')body+=text(55,32,label('DRAFT PREVIEW','معاينة المسودة'),10,true);
- return receiptPage(background(s)+'<g transform="translate(0 55) scale(1 .9)">'+body+'</g>')
+ return receiptPage(background(s)+'<g transform="translate(0 55) scale(1 .9)">'+body+'</g>'+marks)
 }
 function receiptPage(body){
  return '<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 595.28 841.89" font-family="Arial, sans-serif">'+body+'</svg>'
