@@ -33,7 +33,7 @@ test('two dated deliveries, partial value, FOC, snapshots, duplicates, retry, ba
  assert.match(html,/DRAFT PREVIEW/);assert.doesNotMatch(companyForm({...a,stage:'Print'},true),/DRAFT PREVIEW/);
  assert.equal((await api(url+'/issue','POST',undefined,1)).status,200);
  const original=(await api(url+'/documents')).data;assert.equal(original.length,6);assert.doesNotMatch(original[1],/DRAFT PREVIEW/);
- assert.match(original[1],/data:image\/jpeg;base64,/);assert.equal((await api(url,'PUT',a,2)).status,409);
+ assert.match(original[1],/data:image\/png;base64,/);assert.equal((await api(url,'PUT',a,2)).status,409);
  const {data:b}=await api(url+'/next','POST');assert.equal(b.lines.length,1);assert.equal(b.lines[0].qty,4);assert.equal(b.lines[0].orderedQty,10);assert.equal(b.lines[0].netAmount,'400.00');
  assert.equal(b.orderNo,a.orderNo);assert.notEqual(b.invoiceNo,a.invoiceNo);assert.notEqual(b.packingNo,a.packingNo);
  assert.equal((await api(url+'/next','POST')).data.id,b.id);
@@ -151,4 +151,23 @@ test('deleting an issued test delivery preserves choices and releases document r
  assert.deepEqual(choices.clearingFrom,['Saved agent']);
  assert.deepEqual(choices.transportMode,['Test road']);
  assert.equal((await api('','POST',body)).status,201);
+});
+test('a selected full-page letterhead freezes on every English and Arabic form',async()=>{
+ const env=fixture(),api=client(env);
+ const headers={Authorization:'Basic '+btoa('tester:local-test-only-password-123'),Origin:base,'X-Logistics-Request':'1'};
+ const res=await worker.fetch(new Request(base+prefix+'/artwork?kind=letterheadImage&name=Arabic',{headers,method:'POST',body:new Uint8Array([137,80,78,71,13,10,26,10,0])}),env);
+ assert.equal(res.status,201);
+ const head=await res.json();
+ const saved=await api('','POST',{...order,letterheadImage:head.key}),path='/'+saved.data.id;
+ assert.equal((await api(path+'/issue','POST',undefined,1)).status,200);
+ for(const doc of (await api(path+'/documents')).data){
+   assert.match(doc,/xMidYMid meet[^>]*data:image\/png;base64,iVBORw0KGgoA/);
+   assert.doesNotMatch(doc,/smme-letterhead|company-logo|company-footer/);
+ }
+});
+test('PDF renderer can retrieve bundled font data from the Worker',async()=>{
+ const headers={Authorization:'Basic '+btoa('tester:local-test-only-password-123')};
+ const response=await worker.fetch(new Request(base+'/pdf-resources/standard_fonts/FoxitSerif.pfb',{headers}),fixture());
+ assert.equal(response.status,200);
+ assert.match(new TextDecoder().decode((await response.arrayBuffer()).slice(0,100)),/ChromSerifOTF/);
 });

@@ -61,9 +61,9 @@ function lineEditor(l,i){
  const prefix='lines.'+i+'.';
  return '<div class="load">'+grid(l.sample?[...columns,'descriptionAr','declared']:[...columns,'descriptionAr','netAmount'],l,prefix)+(l.sample?'<label><input type="checkbox" data-path="'+prefix+'foc" '+(l.foc?'checked':'')+'> Free of charge</label>':'')+btn('dropLine',l.sample?'Remove sample':'Remove line',i)+'</div>'
 }
-const titles={logoImage:'Company logo',footerImage:'Letterhead footer',stampImage:'Company stamp',signatureImage:'Staff signature'};
+const titles={letterheadImage:'Letterhead',stampImage:'Company stamp',signatureImage:'Staff signature'};
 function artworkControls(){
- return '<details class="panel" data-fold="art"><summary>Document artwork and signature</summary><div class="grid">'+Object.entries(titles).map(([key,title])=>'<label>'+title+'<select data-path="'+key+'"><option value="">'+(['logoImage','footerImage'].includes(key)?'Company default':'Leave blank')+'</option>'+artwork.filter(a=>a.kind===key).map(a=>'<option value="'+esc(a.key)+'" '+(a.key===s[key]?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label>').join('')+'</div><form id="upload-artwork"><div class="grid"><label>Artwork type<select name="kind">'+Object.entries(titles).map(([key,title])=>'<option value="'+key+'">'+title+'</option>').join('')+'</select></label><label>Display name / staff name<input name="name" maxlength="100" required></label><label>PNG or JPEG<input name="file" type="file" accept="image/png,image/jpeg" required></label></div><button>Upload to artwork library</button></form></details>'
+ return '<details class="panel" data-fold="art"><summary>Document artwork and signature</summary><div class="grid">'+Object.entries(titles).map(([key,title])=>'<label>'+title+'<select data-path="'+key+'"><option value="">'+(key==='letterheadImage'?'SMME Letterhead (default)':'Leave blank')+'</option>'+artwork.filter(a=>a.kind===key).map(a=>'<option value="'+esc(a.key)+'" '+(a.key===s[key]?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label>').join('')+'</div><form id="upload-artwork"><div class="grid"><label>Artwork type<select name="kind">'+Object.entries(titles).map(([key,title])=>'<option value="'+key+'">'+title+'</option>').join('')+'</select></label><label>Display name / staff name<input name="name" maxlength="100" required></label><label>Artwork file (PDF letterhead, PNG or JPEG)<input name="file" type="file" accept=".pdf,image/png,image/jpeg" required></label></div><p>Upload a single-page PDF for a letterhead. Use PNG or JPEG for a stamp or signature.</p><button>Upload to artwork library</button></form></details>'
 }
 let combined=false;
 let checkedTrucks=new Set([0]);
@@ -179,8 +179,12 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
 })});
 app.addEventListener('submit',e=>{e.preventDefault();const form=e.target;run(async()=>{const data=new FormData(form);
  if(form.id==='upload-artwork'){
-  const file=data.get('file'),kind=data.get('kind');
-  if(!file?.size||file.size>1048576)throw Error('Select a PNG or JPEG up to 1 MiB');
+  let file=data.get('file');const kind=data.get('kind'),isHead=kind==='letterheadImage';
+  const limit=(isHead?8:1)*1048576;
+  if(!file?.size||file.size>limit)throw Error(isHead?'Choose a letterhead up to 8 MiB.':'Choose a stamp or signature up to 1 MiB.');
+  if(isHead&&/\.pdf$/i.test(file.name))file=await (await import('./letterhead.js')).renderLetterhead(file);
+  else if(!/\.(png|jpe?g)$/i.test(file.name))throw Error('Choose a single-page PDF letterhead or a PNG or JPEG image.');
+  if(file.size>limit)throw Error('Rendered letterhead exceeds 8 MiB.');
   const image=await createImageBitmap(file);image.close();
   const response=await fetch('/api/shipments/artwork?'+new URLSearchParams({kind,name:data.get('name')}),{method:'POST',headers:{'X-Logistics-Request':'1'},body:file});
   const result=await response.json();if(!response.ok)throw Error(result.error);

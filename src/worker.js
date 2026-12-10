@@ -1,3 +1,4 @@
+import {pdfResource} from './pdf-resources.js';
 import {artwork} from './artwork.js';
 import {numbers,freeNumbers,remember,catalog,edited,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
@@ -19,6 +20,7 @@ async function route(req,env){
   if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
   const url=new URL(req.url),p=url.pathname,method=req.method;
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
+  if(method==='GET'&&p.startsWith('/pdf-resources/'))return pdfResource(req,env.ASSETS,p.slice('/pdf-resources/'.length));
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   const db=env.DB;
   const artworkPath='/api/shipments/artwork';
@@ -97,5 +99,5 @@ export default {async fetch(req,env){
  path==='/api/shipments/choices'?'Saved choices could not be read from the database.':
  path==='/api/shipments/artwork'?'The artwork bucket request failed. Check the POD binding.':'Service unavailable. Check Worker logs.';
  res=json({error:e.status?e.message:message},e.status||500)}
- const out=new Response(res.body,res);out.headers.set('Cache-Control','private, no-store');out.headers.set('X-Content-Type-Options','nosniff');out.headers.set('Referrer-Policy','same-origin');out.headers.set('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");return out
+ const out=new Response(res.body,res);out.headers.set('Cache-Control','private, no-store');out.headers.set('X-Content-Type-Options','nosniff');out.headers.set('Referrer-Policy','same-origin');out.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; font-src 'self' data: blob:; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");return out
 }};

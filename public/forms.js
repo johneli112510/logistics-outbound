@@ -1,7 +1,8 @@
 import {arabic,mirror,translate} from './arabic.js';
 import {invoiceItems,amountWords} from './delivery.js';
 import {physicalParts,packingBlocks} from './packing.js';
-const logo='/company-logo.jpg',footer='/company-footer.jpg';
+const defaultLetterhead='/smme-letterhead.png';
+function background(s){return picture(imageFor(s,'letterheadImage')||defaultLetterhead,0,0,width,height).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
 
 const width=595.28,height=841.89;
 const xml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -13,7 +14,7 @@ const text=(x,y,value,size=8,bold=false,align='start')=>'<text x="'+x+'" y="'+y+
 const picture=(url,x,y,w,h)=>'<image x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+url+'" xlink:href="'+url+'"/>';
 let context,art;
 export function readyArtwork(){
- return art??=Promise.all([logo,footer].map(src=>{const im=new Image();im.src=src;return im.decode()}))
+ return art??=Promise.all([defaultLetterhead].map(src=>{const im=new Image();im.src=src;return im.decode()}))
 }
 function measure(v,size,bold){
  if(typeof document==='undefined')return Array.from(v).reduce((n,c)=>n+(/[il., ]/.test(c)?.28:/[WM]/.test(c)?.91:.57),0)*size;
@@ -54,7 +55,7 @@ function details(s,invoice,groups){
   title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
 }
 function heading(s,d,invoice,continued){
- let html=picture(imageFor(s,'logoImage')||logo,413,invoice?18:0,181,invoice?76:73);
+ let html='';
  let y=invoice?102:85;
  if(!continued){
   const left=wrap([s.consignee,s.contact].filter(Boolean).join('\n'),253,9,true);
@@ -103,7 +104,7 @@ function drawRow(x,y,widths,row,header,merges){
  }
  return html
 }
-function imageFor(s,key){const v=s[key];return /^artwork\/(logoImage|footerImage|stampImage|signatureImage)\/[a-f0-9-]{36}\.(png|jpg)$/.test(v)?'/api/shipments/'+v:''}
+function imageFor(s,key){const v=s[key];return /^artwork\/(letterheadImage|stampImage|signatureImage)\/[a-f0-9-]{36}\.(png|jpg)$/.test(v)?'/api/shipments/'+v:''}
 export function companyForm(s,invoice,lang='en'){
  const rtl=lang==='ar';if(rtl)s={...arabic(s),printArabic:true};
  const groups=palletGroups(s),d=details(s,invoice,groups),x=invoice?74:71;
@@ -165,7 +166,7 @@ export function companyForm(s,invoice,lang='en'){
  const marks=[['stampImage',x+12],['signatureImage',x+full/2+12]];
  for(const [key,left] of marks){const src=imageFor(s,key);if(src)body+=picture(src,rtl?width-left-150:left,y+13,150,signH-16).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
  finish();
- return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+picture(imageFor(s,'footerImage')||footer,45,invoice?769:782,505,59)+'</svg>').join('')
+ return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g></svg>').join('')
 }
 export function receipt(s,lang='en'){
  if(s.consolidated)return receiptForTruck(s,lang,null);
@@ -177,7 +178,7 @@ function receiptForTruck(s,lang,truck){
  const d=details(s,false,palletGroups(s));
  const label=(en,ar)=>rtl?ar:en;
  let body='';
- const letterhead=picture(imageFor(s,'logoImage')||logo,413,12,156,55)+text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true);
+ const letterhead=text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true);
  const fields=[
   [label('Consignee','المرسل إليه'),s.consignee],[label('Shipper / Exporter','الشاحن / المصدر'),s.shipper],
   [label('Delivery Address','عنوان التسليم'),s.destination],[label('Mode of Transport','وسيلة النقل'),s.transportMode],
@@ -199,9 +200,9 @@ function receiptForTruck(s,lang,truck){
  body=letterhead+'<g transform="translate(0 76) scale(1 '+headerScale+')">'+body+'</g>';
  const handoverTop=84+height*headerScale;
  body+=handover(s,label,handoverTop);
- body+=picture(imageFor(s,'footerImage')||footer,45,769,505,59);
+
  if(s.stage==='Draft')body+=text(55,32,label('DRAFT PREVIEW','معاينة المسودة'),10,true);
- return receiptPage(body)
+ return receiptPage(background(s)+'<g transform="translate(0 55) scale(1 .9)">'+body+'</g>')
 }
 function receiptPage(body){
  return '<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 595.28 841.89" font-family="Arial, sans-serif">'+body+'</svg>'

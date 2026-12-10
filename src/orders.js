@@ -106,13 +106,13 @@ export async function archive(s,env,now,group){
     const type=path.endsWith('.png')?'png':'jpeg';
     for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll('"'+path+'"','"data:image/'+type+';base64,'+btoa(binary)+'"');
   }
-  for(const name of ['logo','footer']){
-    const path='/company-'+name+'.jpg';
+  if(!copy.letterheadImage){
+    const path='/smme-letterhead.png';
     const image=await env.ASSETS.fetch(new Request('https://assets.local'+path));
     check(image.ok,'Company artwork missing',503);
     const bytes=new Uint8Array(await image.arrayBuffer());
     let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    const source='data:image/jpeg;base64,'+btoa(binary);
+    const source='data:image/png;base64,'+btoa(binary);
     for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll(path,source);
   }
   const contents=JSON.stringify(bundles.length===1?sheets:{format:'truck-v1',sheets,groups});
