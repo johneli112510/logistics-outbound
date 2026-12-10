@@ -7,3 +7,10 @@ export function totals(row){
  const rounded=n=>Math.round(n*100)/100;
  return {aed:rounded(a*r),duty:row.duty?.toLowerCase()==='yes'?rounded(a*r*.05):0};
 }
+
+export const shipmentGroups=[
+ ['Purchase order details',fields.slice(0,9).filter(([key])=>!['po','supplier','item','eta'].includes(key))],
+ ['Project details',fields.slice(9,13)],
+ ['Logistics details',fields.slice(13,19)],
+ ['Receiving and storage',fields.slice(20,24)]
+];

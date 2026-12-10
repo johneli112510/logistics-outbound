@@ -1,3 +1,4 @@
+import {shipmentGroups} from '../public/tracker-fields.js';
 import {check} from './model.js';
 
 function value(text,label,required=true){
@@ -8,6 +9,15 @@ function date(text,label){
  check(typeof text==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(text)&&Number.isFinite(Date.parse(text))&&new Date(text).toISOString().startsWith(text),'Check '+label);
  return text;
 }
+function details(input={}){
+ check(input&&typeof input==='object','Invalid shipment details');
+ return Object.fromEntries(shipmentGroups.flatMap(([,fields])=>fields.map(([key,label,type])=>{
+  const text=value(input[key]??'',label,false);
+  if(text&&type==='date')date(text,label);
+  if(text&&type==='number')check(/^\d+(\.\d+)?$/.test(text)&&Number.isFinite(Number(text)),'Check '+label);
+  return [key,text];
+ })));
+}
 function plan(input){
  const supplier=value(input.supplier,'supplier'),po=value(input.po,'purchase order'),reference=value(input.reference,'inbound reference');
  const warehouse=value(input.warehouse,'receiving location'),eta=input.eta?date(input.eta,'expected arrival'):'';
@@ -17,16 +27,16 @@ function plan(input){
   check(Number.isSafeInteger(l.expected)&&l.expected>0&&l.expected<=100000000,'Enter a positive whole expected quantity');
   return {item,description,uom,expected:l.expected,received:0};
  });
- return {supplier,po,reference,warehouse,eta,lines,history:[],stage:'Expected'};
+ return {supplier,po,reference,warehouse,eta,details:details(input.details),lines,history:[],stage:'Expected'};
 }
 export async function inbound(req,db,actor,formJSON){
  const path=new URL(req.url).pathname;
- const match=path.match(/^\/api\/inbound(?:\/([a-f0-9-]{36})(\/receive)?)?$/);
+ const match=path.match(/^\/api\/inbound(?:\/([a-f0-9-]{36})(\/receive|\/details)?)?$/);
  check(match,'Inbound endpoint missing',404);
  await db.prepare('CREATE TABLE IF NOT EXISTS inbound_shipments (id TEXT PRIMARY KEY, reference TEXT COLLATE NOCASE NOT NULL UNIQUE, revision INTEGER NOT NULL, body TEXT NOT NULL, updated TEXT NOT NULL)').run();
  const now=new Date().toISOString(),id=match[1];
  if(!id&&req.method==='GET'){
-  const {results}=await db.prepare("SELECT id,reference,json_extract(body,'$.supplier') supplier,json_extract(body,'$.po') po,json_extract(body,'$.stage') stage,json_extract(body,'$.eta') eta FROM inbound_shipments ORDER BY updated DESC").all();
+  const {results}=await db.prepare("SELECT id,reference,json_extract(body,'$.supplier') supplier,json_extract(body,'$.po') po,json_extract(body,'$.stage') stage,json_extract(body,'$.eta') eta,json_extract(body,'$.details.project') project,json_extract(body,'$.details.awb') awb FROM inbound_shipments ORDER BY updated DESC").all();
   return Response.json(results);
  }
  if(!id&&req.method==='POST'){
@@ -40,7 +50,14 @@ export async function inbound(req,db,actor,formJSON){
  check(row,'Inbound shipment missing',404);
  const s=JSON.parse(row.body);
  if(!match[2]&&req.method==='GET')return Response.json({...s,id,revision:row.revision});
- check(match[2]&&req.method==='POST','Unsupported inbound operation',405);
+ if(match[2]==='/details'&&req.method==='POST'){
+  check(Number(req.headers.get('If-Match'))===row.revision,'Shipment changed. Reopen it before editing.',409);
+  s.details=details(await formJSON(req));
+  const saved=await db.prepare('UPDATE inbound_shipments SET body=?,updated=?,revision=revision+1 WHERE id=? AND revision=?').bind(JSON.stringify(s),now,id,row.revision).run();
+  check(saved.meta.changes,'Shipment changed. Reopen it before editing.',409);
+  return Response.json({...s,id,revision:row.revision+1});
+ }
+ check(match[2]==='/receive'&&req.method==='POST','Unsupported inbound operation',405);
  const input=await formJSON(req),ref=value(input.reference,'supplier delivery note');
  check(!s.history.some(r=>r.reference.toLowerCase()===ref.toLowerCase()),'Delivery note already recorded for this shipment',409);
  check(Number(req.headers.get('If-Match'))===row.revision,'Shipment changed. Reopen it to refresh balances.',409);
