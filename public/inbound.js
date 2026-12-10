@@ -31,6 +31,7 @@ function shipmentDetails(s={}){
  const saved=s.details||{}, amounts=totals(saved);
  const received=s.history?.at(-1)?.date;
  return shipmentGroups.map(([title,fields])=>'<details class="panel"><summary>'+title+'</summary><div class="grid">'+fields.map(([key,label,type])=>{
+  if(type==='textarea')return '<label class="inbound-wide">'+label+'<textarea name="detail-'+key+'" rows="5" maxlength="3000">'+esc(saved[key])+'</textarea></label>';
   return '<label>'+label+'<input name="detail-'+key+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" min="0" ':'')+'maxlength="240" value="'+esc(saved[key])+'"></label>';
  }).join('')+'</div>'+(title==='Logistics details'&&amounts.aed!=null?'<p>AED value '+amounts.aed.toFixed(2)+' · Estimated duty AED '+amounts.duty.toFixed(2)+'</p>':'')+
  (title==='Receiving and storage'&&received?'<p>Latest recorded receipt '+esc(received)+'</p>':'')+'</details>').join('');

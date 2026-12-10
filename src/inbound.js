@@ -1,8 +1,8 @@
 import {shipmentGroups} from '../public/tracker-fields.js';
 import {check} from './model.js';
 
-function value(text,label,required=true){
- check(typeof text==='string'&&text.length<=240&&(!required||text.trim()),'Check '+label);
+function value(text,label,required=true,maxLength=240){
+ check(typeof text==='string'&&text.length<=maxLength&&(!required||text.trim()),'Check '+label);
  return text.trim();
 }
 function date(text,label){
@@ -12,7 +12,7 @@ function date(text,label){
 function details(input={}){
  check(input&&typeof input==='object','Invalid shipment details');
  return Object.fromEntries(shipmentGroups.flatMap(([,fields])=>fields.map(([key,label,type])=>{
-  const text=value(input[key]??'',label,false);
+  const text=value(input[key]??'',label,false,type==='textarea'?3000:240);
   if(text&&type==='date')date(text,label);
   if(text&&type==='number')check(/^\d+(\.\d+)?$/.test(text)&&Number.isFinite(Number(text)),'Check '+label);
   return [key,text];

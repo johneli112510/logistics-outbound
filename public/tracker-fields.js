@@ -11,6 +11,9 @@ export function totals(row){
 export const shipmentGroups=[
  ['Purchase order details',fields.slice(0,9).filter(([key])=>!['po','supplier','item','eta'].includes(key))],
  ['Project details',fields.slice(9,13)],
- ['Logistics details',fields.slice(13,19)],
+ ['Logistics details',[...fields.slice(13,19),
+  ['providerQuotationRef','Logistics provider quotation reference'],
+  ['providerLpoRef','Logistics provider LPO reference'],
+  ['providerComparison','Comparison with other providers','textarea']]],
  ['Receiving and storage',fields.slice(20,24)]
 ];

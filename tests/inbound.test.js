@@ -18,10 +18,14 @@ test('inbound planning, duplicate references, partial receiving, conflicts and c
  assert.equal((await call(path+'/receive',final,1)).status,409);
  assert.equal((await call(path+'/receive',{...final,quantities:[7]},2)).status,400);
  const complete=await (await call(path+'/receive',final,2)).json();
- const edited=await call(path+'/details',{project:'Showroom',awb:'AWB-123',amount:'100',rate:'4',duty:'Yes'},3);
+ const edited=await call(path+'/details',{project:'Showroom',awb:'AWB-123',providerQuotationRef:'Q-42',providerLpoRef:'LPO-85',providerComparison:'Provider B: AED 450\nProvider C: AED 500',amount:'100',rate:'4',duty:'Yes'},3);
  assert.equal(edited.status,200);
  const updated=await edited.json();
  assert.equal(updated.details.awb,'AWB-123');
+ const reopened=await (await call(path)).json();
+ assert.equal(reopened.details.providerQuotationRef,'Q-42');
+ assert.equal(reopened.details.providerLpoRef,'LPO-85');
+ assert.equal(reopened.details.providerComparison,'Provider B: AED 450\nProvider C: AED 500');
  assert.equal(updated.history.length,2);
  assert.equal((await (await call(root)).json())[0].project,'Showroom');
  assert.equal(complete.stage,'Received');assert.equal(complete.history.length,2);

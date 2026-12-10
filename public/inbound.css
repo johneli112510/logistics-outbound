@@ -4,3 +4,5 @@ header .inbound-nav{color:white;margin-inline-start:auto}
 .inbound-line{margin-block:.7rem;padding:.75rem;border:1px solid #ccd7d2}
 
 #editor{width:min(900px,94vw);max-height:88vh} #editor fieldset{margin-block:1rem} #results td{vertical-align:top}
+
+.inbound-wide{grid-column:1/-1}
