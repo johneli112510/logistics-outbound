@@ -131,7 +131,7 @@ export function companyForm(s,invoice,lang='en'){
    const rows=group.rows.map(({load,part})=>{
     const l=s.lines[load.line];
     const pack=group.multipart?[part.pallet,part.dimensions,part.netKg,part.grossKg]:shared;
-    return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,load.qty,load.packUom||l.uom,part.drawing,...pack],widths)
+    return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,load.qty,load.packUom||(l.partCount?'Part':l.uom),part.drawing,...pack],widths)
    });
    const columns=group.multipart?[4,5]:[7,8,9,10];
    const groupHeight=rows.reduce((sum,row)=>sum+row.h,0);
@@ -163,8 +163,8 @@ export function companyForm(s,invoice,lang='en'){
  }
  y+=invoice?46:22;const signH=invoice?59:46;
  body+=box(x,y,full/2,signH)+box(x+full/2,y,full/2,signH)+text(x+5,y+10,'COMPANY STAMP:',9,true)+text(x+full/2+5,y+10,'SIGNATURE:',9,true);
- const marks=[['stampImage',x+12],['signatureImage',x+full/2+12]];
- for(const [key,left] of marks){const src=imageFor(s,key);if(src)body+=picture(src,rtl?width-left-150:left,y+13,150,signH-16).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
+ const marks=[['stampImage',x+full/4-75],['signatureImage',x+3*full/4-75]];
+ for(const [key,left] of marks){const src=imageFor(s,key);if(src)body+=picture(src,rtl?width-left-150:left,y+13,150,signH-26).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
  finish();
  return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g></svg>').join('')
 }
@@ -193,7 +193,7 @@ function receiptForTruck(s,lang,truck){
  body+=drawRow(65,y,widths,head,true);y+=head.h;
  const row=cells([s.pieces||(d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
  body+=drawRow(65,y,widths,row,false);y+=row.h+1;
- for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+12,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMinYMid meet"')}
+ for(const [key,x] of [['stampImage',73],['signatureImage',305]]){const src=imageFor(s,key);if(src)body+=picture(src,x,y+12,150,36).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
  const hasArtwork=imageFor(s,'stampImage')||imageFor(s,'signatureImage');
  const height=y+(hasArtwork?52:3);
  const headerScale=Math.min(1,288/height);

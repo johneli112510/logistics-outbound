@@ -15,13 +15,37 @@ export function lineValue(l,q){
     ?roundedRatio(cents(l.netAmount),q,units(l.qty))
     :roundedRatio(cents(l.price),q,1000);
 }
+export function partProgress(s,i){
+ const loads=s.trucks.flatMap(t=>t.loads.filter(a=>a.line===i));
+ return {count:loads.length,points:loads.reduce((sum,a)=>sum+Math.round(Number(a.percent||0)*100),0)};
+}
+export function partValue(line,points){
+ return roundedRatio(lineValue(line,1000),points,10000);
+}
+// Round cumulative percentages once, then allocate the difference to each physical part.
+function pricedTrucks(s){
+ const progress=s.lines.map(l=>Number(l.priorPoints||0));
+ return s.trucks.map(t=>({...t,loads:t.loads.map(a=>{
+  const l=s.lines[a.line];
+  if(!l?.partCount)return a;
+  const before=progress[a.line];progress[a.line]+=Math.round(Number(a.percent||0)*100);
+  return {...a,stageAmount:a.stageAmount??(partValue(l,progress[a.line])-partValue(l,before))};
+ })}));
+}
 export function invoiceItems(s){
   const amounts=allocated(s);
-  return s.lines.flatMap((l,i)=>amounts[i]>0?[{...l,qty:amounts[i]/1000,amount:lineValue(l,amounts[i])}]:[]);
+  const trucks=pricedTrucks(s);
+  return s.lines.flatMap((l,i)=>l.partCount?trucks.flatMap(t=>t.loads.filter(a=>a.line===i).map(a=>({...l,
+    description:l.description+' · '+a.partDescription+' ('+a.percent+'%)',qty:1,uom:a.packUom||'Part',
+    price:a.stageAmount/100,amount:a.stageAmount}))):amounts[i]>0?[{...l,qty:amounts[i]/1000,amount:lineValue(l,amounts[i])}]:[]);
 }
 export function remainingLines(s){
   const amounts=allocated(s);
   return s.lines.flatMap((l,i)=>{
+    if(l.partCount){
+      const p=partProgress(s,i),priorParts=(l.priorParts||0)+p.count;
+      return priorParts>=l.partCount?[]:[{...l,priorParts,priorPoints:(l.priorPoints||0)+p.points}];
+    }
     const remaining=units(l.qty)-amounts[i];
     if(l.sample||remaining<=0)return [];
     const next={...l,orderedQty:l.orderedQty??l.qty,qty:remaining/1000};
@@ -48,14 +72,14 @@ export function amountWords(amount,currency){
 
 // Keep order-line indexes intact because loads refer to them by position.
 export function truckShipment(s,index){
-  const truck=s.trucks[index];
+  const truck=pricedTrucks(s)[index];
   const dispatch=truck.dispatch||s.dispatch;
   if(dispatch)s={...s,issued:dispatch,dispatch};
   if(s.trucks.length===1)return s;
   const before=allocated({...s,trucks:s.trucks.slice(0,index)});
   const packed=allocated({...s,trucks:[truck]});
   const lines=s.lines.map((line,i)=>{
-    if(!packed[i])return line;
+    if(!packed[i]||line.partCount)return line;
     const amount=lineValue(line,before[i]+packed[i])-lineValue(line,before[i]);
     return {...line,qty:packed[i]/1000,netAmount:(amount/100).toFixed(2)};
   });
@@ -68,7 +92,8 @@ export function truckShipment(s,index){
 }
 
 export function combinedShipment(s,indexes){
-  const trucks=indexes.map(i=>s.trucks[i]);
+  const priced=pricedTrucks(s);
+  const trucks=indexes.map(i=>priced[i]);
   const all=trucks.length===s.trucks.length;
   const scoped={...s,trucks,consolidated:true};
   const dates=[...new Set(trucks.map(t=>t.dispatch||s.dispatch||s.issued))];
@@ -83,7 +108,7 @@ export function combinedShipment(s,indexes){
       before[j]+=qty;
     });
   });
-  scoped.lines=s.lines.map((line,j)=>sums[j]?{...line,qty:sums[j]/1000,netAmount:(amounts[j]/100).toFixed(2)}:line);
+  scoped.lines=s.lines.map((line,j)=>sums[j]&&!line.partCount?{...line,qty:sums[j]/1000,netAmount:(amounts[j]/100).toFixed(2)}:line);
   for(const field of ['transportMode','clearingFrom','clearingTo']){
     scoped[field]=[...new Set(trucks.map(t=>t[field]||s[field]).filter(Boolean))].join(' / ');
   }

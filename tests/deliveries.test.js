@@ -196,3 +196,24 @@ test('manual suffix sequence spans deliveries and truck dispatch date prints on 
  assert.equal((await api('/'+id+'/issue','POST',undefined,1)).status,200);
  for(const sheet of (await api('/'+id+'/documents')).data)assert.ok(sheet.includes('19/04/2027'));
 });
+test('one ordered unit ships as three whole parts billed at 25/25/50 percent',async()=>{
+ const api=client(fixture());
+ const source={...order,orderNo:'STAGED',lines:[{...line,qty:1,netAmount:'10000.01',partCount:3}],trucks:[]};
+ const load=(partDescription,percent)=>[{plate:'DXB',driver:'Driver',loads:[{line:0,qty:1,percent,partDescription}]}];
+ let saved=await api('','POST',source);
+ assert.equal(saved.status,201);
+ for(const [i,percent] of [25,25,50].entries()){
+  const path='/'+saved.data.id,trucks=load('Component '+(i+1),percent);
+  if(i===2)assert.equal((await api(path,'PUT',{...saved.data,trucks:load('Final',49)},saved.data.revision)).status,400);
+  const updated=await api(path,'PUT',{...saved.data,trucks},saved.data.revision);
+  assert.equal(updated.status,200);
+  const issued=await api(path+'/issue','POST',undefined,updated.data.revision);
+  assert.equal(issued.status,200);
+  const sheets=(await api(path+'/documents')).data;
+  assert.ok(sheets[1].includes(['2,500.00','2,500.01','5,000.00'][i]));
+  assert.ok(sheets[0].includes('Component '+(i+1)));
+  saved=await api(path+'/next','POST');
+  if(i<2){assert.equal(saved.data.lines[0].qty,1);assert.equal(saved.data.lines[0].priorParts,i+1)}
+  else assert.equal(saved.data.lines.length,0);
+ }
+});

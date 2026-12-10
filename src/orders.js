@@ -46,7 +46,7 @@ export async function catalog(db){
 
 }
 export function edited(before,input){
-  const data=draft(input);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
+  const data=draft(input,before);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
   if(before.parentId){
     const original=before.lines.filter(l=>!l.sample),incoming=data.lines.filter(l=>!l.sample);
     check(data.orderNo===before.orderNo&&data.currency===before.currency&&original.length===incoming.length,'This delivery inherits its order lines and currency');

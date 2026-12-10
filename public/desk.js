@@ -1,5 +1,5 @@
 import {companyForm,receipt} from './forms.js';
-import {allocated,truckShipment,combinedShipment} from './delivery.js';
+import {allocated,partProgress,partValue,truckShipment,combinedShipment} from './delivery.js';
 import {columns,importLines} from './csv.js';
 const app=document.querySelector('#app'),msg=document.querySelector('#msg'),paper=document.querySelector('#paper');
 import {esc,labels,docs,documentHTML} from './documents.js';
@@ -20,7 +20,7 @@ function suggested(k){return [...new Set([...(choices[k]||[]),...({shipper:[defa
 function choiceLists(){return ['origin','uom','hs'].map(k=>'<datalist id="choices-'+k+'">'+suggested(k).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>').join('')}
 let s=null,rows=[],dirty=false,busy=false;
 const blankLine=()=>({ref:'',description:'',hs:'',origin:'',uom:'pcs',qty:1,price:0});
-Object.assign(labels,{numberBase:'Manual document number base',descriptionAr:'Arabic item description',shipperAr:'Arabic shipper',consigneeAr:'Arabic consignee',destinationAr:'Arabic delivery address',customerAr:'Arabic invoice recipient',goodsAr:'Arabic goods description',termsAr:'Arabic delivery terms',originAr:'Arabic origin declaration',wordsAr:'Arabic amount in words (reviewed wording)',clearingFrom:'UAE clearing agent',clearingTo:'Destination clearing agent',transportMode:'Mode of transport',declared:'Declared unit value',foc:'Free of charge'});
+Object.assign(labels,{partCount:"Parts across deliveries (optional, for 1 unit)",percent:"Billing % of complete unit",numberBase:'Manual document number base',descriptionAr:'Arabic item description',shipperAr:'Arabic shipper',consigneeAr:'Arabic consignee',destinationAr:'Arabic delivery address',customerAr:'Arabic invoice recipient',goodsAr:'Arabic goods description',termsAr:'Arabic delivery terms',originAr:'Arabic origin declaration',wordsAr:'Arabic amount in words (reviewed wording)',clearingFrom:'UAE clearing agent',clearingTo:'Destination clearing agent',transportMode:'Mode of transport',declared:'Declared unit value',foc:'Free of charge'});
 const fresh=()=>({stage:'Draft',orderNo:'',project:'',customer:'',currency:'AED',shipper:defaultShipper,kind:'Export',lines:[blankLine()],trucks:[],events:[]});
 const btn=(a,title,data='',primary=false)=>'<button type="button" data-action="'+a+'" data-arg="'+esc(data)+'" class="'+(primary?'primary':'')+'">'+esc(title)+'</button>';
 const options=(vals,v)=>vals.map(x=>'<option '+(String(x)===String(v)?'selected':'')+'>'+esc(x)+'</option>').join('');
@@ -48,18 +48,25 @@ function truck(t,i){
   const choice=s.lines.map((l,n)=>'<option value="'+n+'" '+(load.line===n?'selected':'')+'>'+esc((n+1)+' · '+(l.sample?'Sample · ':'')+l.ref+' '+l.description)+'</option>').join('');
   const keys=['drawing','pallet','dimensions','netKg','grossKg','partDescription'];
   const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+grid(keys,part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
-  return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+grid(keys,load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
+  return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+grid(keys,load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
  return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+loads+'<div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
+function partBalance(l,i){
+ const p=partProgress(s,i),prior=l.priorParts||0,points=(l.priorPoints||0)+p.points;
+ if(!Number.isFinite(points)||!Number.isFinite(Number(l.price))||!Number.isFinite(Number(l.netAmount||0)))return '<tr><td colspan="6">Enter a valid percentage and price to calculate the staged balance.</td></tr>';
+ const remaining=Number(l.partCount)-prior-p.count;
+ const amount=partValue(l,10000)-partValue(l,points);
+ return '<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>1 unit / '+esc(l.partCount)+' parts</td><td>'+prior+' parts</td><td>'+p.count+' parts</td><td>'+remaining+' parts · '+(points/100)+'% billed · '+esc(s.currency)+' '+(amount/100).toFixed(2)+' remaining</td></tr>';
+}
 function balance(){
  const packed=allocated(s);
- const table=s.lines.map((l,i)=>l.sample?'':'<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>'+esc(l.orderedQty??l.qty)+'</td><td>'+esc((Number(l.orderedQty??l.qty)-Number(l.qty)).toFixed(3).replace(/\.?0+$/,'' )||'0')+'</td><td>'+esc(packed[i]/1000)+'</td><td>'+esc((Math.round(Number(l.qty)*1000)-packed[i])/1000)+'</td></tr>').join('');
+ const table=s.lines.map((l,i)=>l.sample?'':l.partCount?partBalance(l,i):'<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>'+esc(l.orderedQty??l.qty)+'</td><td>'+esc((Number(l.orderedQty??l.qty)-Number(l.qty)).toFixed(3).replace(/\.?0+$/,'' )||'0')+'</td><td>'+esc(packed[i]/1000)+'</td><td>'+esc((Math.round(Number(l.qty)*1000)-packed[i])/1000)+'</td></tr>').join('');
  return '<div class="scroll"><table><thead><tr><th>Ref.</th><th>Item</th><th>Ordered</th><th>Earlier deliveries</th><th>This delivery</th><th>Remaining</th></tr></thead><tbody>'+table+'</tbody></table></div>'
 }
 function lineEditor(l,i){
  const prefix='lines.'+i+'.';
- return '<div class="load">'+grid(l.sample?[...columns,'descriptionAr','declared']:[...columns,'descriptionAr','netAmount'],l,prefix)+(l.sample?'<label><input type="checkbox" data-path="'+prefix+'foc" '+(l.foc?'checked':'')+'> Free of charge</label>':'')+btn('dropLine',l.sample?'Remove sample':'Remove line',i)+'</div>'
+ return '<div class="load">'+grid(l.sample?[...columns,'descriptionAr','declared']:[...columns,'descriptionAr','netAmount','partCount'],l,prefix)+(l.sample?'<label><input type="checkbox" data-path="'+prefix+'foc" '+(l.foc?'checked':'')+'> Free of charge</label>':'')+btn('dropLine',l.sample?'Remove sample':'Remove line',i)+'</div>'
 }
 const titles={letterheadImage:'Letterhead',stampImage:'Company stamp',signatureImage:'Staff signature'};
 function artworkControls(){
@@ -152,9 +159,9 @@ async function printDoc(n,idx,clean=false){
  if(numbered)await api('/'+s.id+'/print-register','POST',{kind:n,entries});
  window.print()
 }
-app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description'].includes(key))summary.innerHTML=balance()});
+app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount'].includes(key))summary.innerHTML=balance()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-app.addEventListener('change',async e=>{if(e.target.dataset.receiptKey){
+app.addEventListener('change',async e=>{if(e.target.dataset.path?.endsWith('.line')||e.target.dataset.path?.endsWith('.partCount')){render();return}if(e.target.dataset.receiptKey){
  const select=e.target,key=select.dataset.receiptKey,truck=s.trucks[Number(select.dataset.truckIndex)];
  let value=select.value;
  if(select.selectedOptions[0]?.hasAttribute('data-add-value')){

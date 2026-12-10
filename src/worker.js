@@ -74,7 +74,7 @@ async function route(req,env){
     if(s.stage==='Issued'&&req.body){
       const ops=await formJSON(req);
       check(Array.isArray(ops.trucks)&&ops.trucks.length===s.trucks.length,'Truck list has changed');
-      const changed=draft({...s,dispatch:ops.dispatch,trucks:s.trucks.map((t,i)=>({...t,driver:ops.trucks[i].driver,phone:ops.trucks[i].phone,type:ops.trucks[i].type}))});
+      const changed=draft({...s,dispatch:ops.dispatch,trucks:s.trucks.map((t,i)=>({...t,driver:ops.trucks[i].driver,phone:ops.trucks[i].phone,type:ops.trucks[i].type}))},s);
       s.dispatch=changed.dispatch;
       changed.trucks.forEach((t,i)=>{for(const key of ['driver','phone','type'])s.trucks[i][key]=t[key]})
     }
