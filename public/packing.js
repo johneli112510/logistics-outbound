@@ -4,6 +4,23 @@ export function physicalParts(load) {
 }
 
 export function packingBlocks(truck) {
+  const palletOwners=new Map();
+  let overlaps=false;
+  for(const load of truck.loads)for(const part of physicalParts(load)){
+    if(!part.pallet)continue;
+    const prior=palletOwners.get(part.pallet);
+    if(prior&&prior!==load&&(prior.parts?.length||load.parts?.length))overlaps=true;
+    if(!prior||load.parts?.length)palletOwners.set(part.pallet,load);
+  }
+  if(overlaps){
+    const pallets=new Map();
+    for(const load of truck.loads)for(const [i,part] of physicalParts(load).entries()){
+      const key=part.pallet||Symbol();
+      if(!pallets.has(key))pallets.set(key,{multipart:false,rows:[]});
+      pallets.get(key).rows.push({load,part,continuation:i>0});
+    }
+    return [...pallets.values()];
+  }
   const blocks = [];
   let shared = new Map();
   for (const load of truck.loads) {

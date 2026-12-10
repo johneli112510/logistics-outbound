@@ -24,7 +24,7 @@ export function importAllocations(text,s,index){
  const rows=parse(text,['boq_ref','qty'],allocationColumns,400);
  const counts=s.lines.map(()=>0),points=s.lines.map(l=>Number(l.priorPoints||0));
  for(const truck of s.trucks)for(const a of truck.loads){counts[a.line]+=Number(a.qty);points[a.line]+=Math.round(Number(a.percent||0)*100)}
- const loads=[];
+ const loads=[],sameTruckParts=new Map();
  for(const [i,row] of rows.entries()){
   if(!row.qty&&Object.entries(row).every(([k,v])=>k==='boq_ref'||!v))continue;
   const fail=msg=>{throw Error('Allocation CSV row '+(i+2)+': '+msg)};
@@ -32,8 +32,26 @@ export function importAllocations(text,s,index){
   if(matches.length!==1)fail(matches.length?'BOQ reference is ambiguous':'Unknown BOQ reference '+row.boq_ref);
   const line=matches[0],item=s.lines[line];
   if(!/^\d+$/.test(row.qty)||Number(row.qty)<1||Number(row.qty)>100000)fail('Enter a positive whole quantity');
-  const qty=Number(row.qty);counts[line]+=qty;
+  const qty=Number(row.qty);
   for(const k of ['netKg','grossKg'])if(row[k]&&!/^\d{1,8}(\.\d{1,3})?$/.test(row[k]))fail('Invalid '+k);
+  if(!item.partCount&&row.percent&&Number(item.qty)===1){
+   if(qty!==1||!row.pallet||!/^\d{1,3}(\.\d{1,2})?$/.test(row.percent)||Number(row.percent)<=0)fail('For a split unit enter Qty 1, a pallet and a positive percentage');
+   let group=sameTruckParts.get(line);
+   if(!group){
+    if(counts[line]+1>1)fail('This unit already has an allocation');
+    const {boq_ref,percent,...fields}=row;
+    const load={...fields,line,qty:1,parts:[]};
+    group={load,points:0};sameTruckParts.set(line,group);loads.push(load);counts[line]++;
+   }else{
+    if(group.load.parts.length>=100)fail('Maximum 100 additional packing parts');
+    const {drawing,pallet,dimensions,netKg,grossKg,partDescription}=row;
+    group.load.parts.push({drawing,pallet,dimensions,netKg,grossKg,partDescription});
+   }
+   group.points+=Math.round(Number(row.percent)*100);
+   if(group.points>10000)fail('Packing shares exceed 100%');
+   continue;
+  }
+  counts[line]+=qty;
   if(item.partCount){
    if(qty!==1||!row.partDescription||!/^\d{1,3}(\.\d{1,2})?$/.test(row.percent)||Number(row.percent)<=0)fail('Staged parts need quantity 1, a description and a positive billing percentage');
    points[line]+=Math.round(Number(row.percent)*100);
@@ -43,6 +61,7 @@ export function importAllocations(text,s,index){
   const {boq_ref,...fields}=row;
   loads.push({...fields,line,qty,parts:[]});
  }
+ for(const [i,group] of sameTruckParts)if(group.points!==10000)throw Error('BOQ '+s.lines[i].ref+': same-truck packing shares must total 100%. For separate deliveries configure Parts across deliveries.');
  if(!loads.length)throw Error('Enter quantities for the BOQ references to import.');
  if(s.trucks[index].loads.length+loads.length>400)throw Error('Maximum 400 allocations per truck');
  return loads;

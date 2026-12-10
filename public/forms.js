@@ -141,10 +141,10 @@ export function companyForm(s,invoice,lang='en'){
   for(const truck of s.trucks)for(const group of packingBlocks(truck)){
    const parts=group.rows.map(entry=>entry.part);
    const shared=[parts[0].pallet,[...new Set(parts.map(p=>p.dimensions).filter(Boolean))].join(' / '),kg(parts,'netKg'),kg(parts,'grossKg')];
-   const rows=group.rows.map(({load,part})=>{
+   const rows=group.rows.map(({load,part,continuation})=>{
     const l=s.lines[load.line];
     const pack=group.multipart?[part.pallet,part.dimensions,part.netKg,part.grossKg]:shared;
-    return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,load.qty,load.packUom||(l.partCount?'Part':l.uom),part.drawing,...pack],widths)
+    return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,continuation?'':load.qty,continuation?'':load.packUom||(l.partCount?'Part':l.uom),part.drawing,...pack],widths)
    });
    const columns=group.multipart?[4,5]:[7,8,9,10];
    const groupHeight=rows.reduce((sum,row)=>sum+row.h,0);

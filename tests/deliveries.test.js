@@ -290,3 +290,17 @@ test('truck bulk CSV matches exact BOQ references and validates before appending
  assert.throws(()=>importAllocations(csv+'\n01.10,2,C',s,0),/balance/);
  assert.deepEqual(s.trucks[0].loads,[]);
 });
+test('one unit across three pallets, sharing the final pallet with a second BOQ',async()=>{
+ const {importAllocations}=await import('../public/csv.js'),{packingBlocks}=await import('../public/packing.js');
+ const s={...order,lines:['2.10','2.17'].map(ref=>({...line,ref,qty:1})),trucks:[{plate:'Truck A',loads:[]}]};
+ const csv='boq_ref,qty,pallet,netKg,grossKg,percent\n2.10,1,ME-38,72,130,50\n2.10,1,ME-37,72,130,25\n2.10,1,ME-36,72,130,25\n2.17,1,ME-36,,,';
+ s.trucks[0].loads=importAllocations(csv,s,0);
+ assert.deepEqual(s.trucks[0].loads.map(l=>l.qty),[1,1]);
+ assert.deepEqual(packingBlocks(s.trucks[0]).map(g=>g.rows.length),[1,1,2]);
+ const api=client(fixture()),saved=await api('','POST',s),path='/'+saved.data.id;
+ assert.equal((await api(path+'/issue','POST',undefined,1)).status,200);
+ const [pl,ci]=(await api(path+'/documents')).data;
+ for(const label of ['3 Pallets','216','390'])assert.ok(pl.includes(label));
+ assert.equal(pl.split('>ME-36<').length,2);
+ for(const ref of ['2.10','2.17'])assert.equal(ci.split('>'+ref+'<').length,2);
+});
