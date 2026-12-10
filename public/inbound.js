@@ -1,0 +1,58 @@
+import {esc} from './documents.js';
+const app=document.querySelector('#inbound'),feedback=document.querySelector('#feedback');
+let shipment=null;
+async function request(path='',body){
+ const headers={'X-Logistics-Request':'1'};
+ if(body){headers['Content-Type']='application/json';if(shipment)headers['If-Match']=String(shipment.revision)}
+ const response=await fetch('/api/inbound'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'Request failed');
+ return data;
+}
+async function run(fn){
+ if(app.inert)return;
+ app.inert=true;feedback.textContent='';
+ try{await fn()}catch(e){feedback.textContent=e.message}finally{app.inert=false}
+}
+const button=(action,title)=>'<button type="button" data-action="'+action+'">'+title+'</button>';
+const field=(name,label,type='text',required=true)=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+(required?'required ':'')+(type==='number'?'min="1" max="100000000" step="1"':'maxlength="240"')+'></label>';
+const table=(head,rows)=>'<div class="scroll"><table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+const row=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+async function list(){
+ const shipments=await request();shipment=null;
+ app.innerHTML='<div class="bar"><h1>Inbound shipments</h1>'+button('new','New inbound shipment')+'</div>'+
+ (shipments.length?table(['Inbound reference','Supplier','Purchase order','Expected arrival','Status'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','eta','stage'].map(k=>esc(s[k]))]))):'<p>No inbound shipments yet.</p>');
+}
+function line(){
+ return '<div class="grid inbound-line">'+field('item','Item / BOQ reference')+field('description','Description')+field('uom','Unit')+field('expected','Expected quantity','number')+button('remove','Remove line')+'</div>';
+}
+function create(){
+ shipment=null;
+ app.innerHTML=button('list','← Inbound shipments')+'<h1>New inbound shipment</h1><form id="plan"><section class="panel grid">'+field('reference','Inbound reference')+field('supplier','Supplier')+field('po','Purchase order')+field('warehouse','Receiving location')+field('eta','Expected arrival','date',false)+'</section><section class="panel"><h2>Expected items</h2><div id="lines">'+line()+'</div>'+button('add','Add item')+'</section><button class="primary">Save expected shipment</button></form>';
+}
+function detail(s){
+ shipment=s;
+ const complete=s.stage==='Received';
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span></div><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
+ (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(h.date),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
+}
+app.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.id)run(async()=>detail(await request('/'+b.dataset.id)));
+ if(b.dataset.action==='list')run(list);
+ if(b.dataset.action==='new')create();
+ if(b.dataset.action==='add')app.querySelector('#lines').insertAdjacentHTML('beforeend',line());
+ if(b.dataset.action==='remove'&&app.querySelectorAll('.inbound-line').length>1)b.closest('.inbound-line').remove();
+});
+app.addEventListener('submit',e=>{
+ e.preventDefault();const form=e.target,data=new FormData(form);
+ run(async()=>{
+  if(form.id==='plan'){
+   const body=Object.fromEntries(['reference','supplier','po','warehouse','eta'].map(k=>[k,data.get(k)]));
+   body.lines=[...form.querySelectorAll('.inbound-line')].map(el=>Object.fromEntries([...el.querySelectorAll('input')].map(i=>[i.name,i.type==='number'?Number(i.value):i.value])));
+   detail(await request('',body));
+  }else detail(await request('/'+shipment.id+'/receive',{reference:data.get('reference'),date:data.get('date'),quantities:data.getAll('qty').map(Number)}));
+ });
+});
+run(list);

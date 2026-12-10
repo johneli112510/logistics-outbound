@@ -1,0 +1,4 @@
+header .inbound-nav{color:white;margin-inline-start:auto}
+#feedback:empty{display:none}
+#feedback{border-inline-start:3px solid #d99a25;padding:.7rem 1rem;background:#fff4da}
+.inbound-line{margin-block:.7rem;padding:.75rem;border:1px solid #ccd7d2}

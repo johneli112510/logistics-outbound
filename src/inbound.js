@@ -1,0 +1,58 @@
+import {check} from './model.js';
+
+function value(text,label,required=true){
+ check(typeof text==='string'&&text.length<=240&&(!required||text.trim()),'Check '+label);
+ return text.trim();
+}
+function date(text,label){
+ check(typeof text==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(text)&&Number.isFinite(Date.parse(text))&&new Date(text).toISOString().startsWith(text),'Check '+label);
+ return text;
+}
+function plan(input){
+ const supplier=value(input.supplier,'supplier'),po=value(input.po,'purchase order'),reference=value(input.reference,'inbound reference');
+ const warehouse=value(input.warehouse,'receiving location'),eta=input.eta?date(input.eta,'expected arrival'):'';
+ check(Array.isArray(input.lines)&&input.lines.length&&input.lines.length<=200,'Enter 1–200 item lines');
+ const lines=input.lines.map(l=>{
+  const item=value(l.item,'item'),description=value(l.description,'description'),uom=value(l.uom,'unit');
+  check(Number.isSafeInteger(l.expected)&&l.expected>0&&l.expected<=100000000,'Enter a positive whole expected quantity');
+  return {item,description,uom,expected:l.expected,received:0};
+ });
+ return {supplier,po,reference,warehouse,eta,lines,history:[],stage:'Expected'};
+}
+export async function inbound(req,db,actor,formJSON){
+ const path=new URL(req.url).pathname;
+ const match=path.match(/^\/api\/inbound(?:\/([a-f0-9-]{36})(\/receive)?)?$/);
+ check(match,'Inbound endpoint missing',404);
+ await db.prepare('CREATE TABLE IF NOT EXISTS inbound_shipments (id TEXT PRIMARY KEY, reference TEXT COLLATE NOCASE NOT NULL UNIQUE, revision INTEGER NOT NULL, body TEXT NOT NULL, updated TEXT NOT NULL)').run();
+ const now=new Date().toISOString(),id=match[1];
+ if(!id&&req.method==='GET'){
+  const {results}=await db.prepare("SELECT id,reference,json_extract(body,'$.supplier') supplier,json_extract(body,'$.po') po,json_extract(body,'$.stage') stage,json_extract(body,'$.eta') eta FROM inbound_shipments ORDER BY updated DESC").all();
+  return Response.json(results);
+ }
+ if(!id&&req.method==='POST'){
+  const s=plan(await formJSON(req)),key=crypto.randomUUID();
+  const saved=await db.prepare('INSERT INTO inbound_shipments VALUES(?,?,1,?,?) ON CONFLICT(reference) DO NOTHING').bind(key,s.reference,JSON.stringify(s),now).run();
+  check(saved.meta.changes,'Inbound reference already exists',409);
+  return Response.json({...s,id:key,revision:1},{status:201});
+ }
+ check(id,'Unsupported inbound operation',405);
+ const row=await db.prepare('SELECT revision,body FROM inbound_shipments WHERE id=?').bind(id).first();
+ check(row,'Inbound shipment missing',404);
+ const s=JSON.parse(row.body);
+ if(!match[2]&&req.method==='GET')return Response.json({...s,id,revision:row.revision});
+ check(match[2]&&req.method==='POST','Unsupported inbound operation',405);
+ const input=await formJSON(req),ref=value(input.reference,'supplier delivery note');
+ check(!s.history.some(r=>r.reference.toLowerCase()===ref.toLowerCase()),'Delivery note already recorded for this shipment',409);
+ check(Number(req.headers.get('If-Match'))===row.revision,'Shipment changed. Reopen it to refresh balances.',409);
+ const receivedOn=date(input.date,'receipt date'),qty=input.quantities;
+ check(Array.isArray(qty)&&qty.length===s.lines.length&&qty.some(n=>n>0),'Enter the quantities received');
+ s.lines.forEach((l,i)=>{
+  check(Number.isSafeInteger(qty[i])&&qty[i]>=0&&qty[i]<=l.expected-l.received,'Check received quantity for '+l.item);
+  l.received+=qty[i];
+ });
+ s.stage=s.lines.every(l=>l.expected===l.received)?'Received':'Partially received';
+ s.history.push({reference:ref,date:receivedOn,quantities:qty,actor,at:now});
+ const saved=await db.prepare('UPDATE inbound_shipments SET body=?,updated=?,revision=revision+1 WHERE id=? AND revision=?').bind(JSON.stringify(s),now,id,row.revision).run();
+ check(saved.meta.changes,'Shipment changed. Reopen it to refresh balances.',409);
+ return Response.json({...s,id,revision:row.revision+1});
+}
