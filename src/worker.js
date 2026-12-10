@@ -46,7 +46,7 @@ async function route(req,env){
   check(!s.deleted,'Document deleted',404);
   if(op==='print-register'&&['GET','POST'].includes(method)){
     if(method==='POST')check(Number(req.headers.get('If-Match'))===row.revision,'Reload this shipment before printing.',409);
-    return printRegister(db,s,method,method==='POST'?await formJSON(req):null);
+    return printRegister(db,s,method,method==='POST'?await formJSON(req):null,url.searchParams.get('sequence'));
   }
   if(method==='GET'&&op==='documents'){
     check(s.snapshot,'No issued copy for this delivery',404);

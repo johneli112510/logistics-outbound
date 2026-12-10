@@ -185,3 +185,14 @@ test('manual print register permits copies and replacement numbers, rejects cros
  assert.equal((await save(second,[{scope:'0,1',number:'DR-001'}],3)).status,200);
  assert.equal((await save(second,[{scope:'0,1',number:'PL-001'}],1)).status,200);
 });
+test('manual suffix sequence spans deliveries and truck dispatch date prints on all three forms',async()=>{
+ const api=client(fixture());
+ const make=async key=>(await api('','POST',{...order,orderNo:key,numberBase:'770-M402454',trucks:order.trucks.map(t=>({...t,dispatch:'2027-04-19'}))})).data.id;
+ const id=await make('BOOK1'),path='/'+id+'/print-register';
+ assert.equal((await api(path+'?sequence=2')).data.next,1);
+ await api(path,'POST',{kind:2,entries:[{scope:'0',number:'770-M402454.01'}]},1);
+ const next=await make('BOOK2');
+ assert.equal((await api('/'+next+'/print-register?sequence=2')).data.next,2);
+ assert.equal((await api('/'+id+'/issue','POST',undefined,1)).status,200);
+ for(const sheet of (await api('/'+id+'/documents')).data)assert.ok(sheet.includes('19/04/2027'));
+});

@@ -48,8 +48,10 @@ export function amountWords(amount,currency){
 
 // Keep order-line indexes intact because loads refer to them by position.
 export function truckShipment(s,index){
-  if(s.trucks.length===1)return s;
   const truck=s.trucks[index];
+  const dispatch=truck.dispatch||s.dispatch;
+  if(dispatch)s={...s,issued:dispatch,dispatch};
+  if(s.trucks.length===1)return s;
   const before=allocated({...s,trucks:s.trucks.slice(0,index)});
   const packed=allocated({...s,trucks:[truck]});
   const lines=s.lines.map((line,i)=>{
@@ -69,6 +71,8 @@ export function combinedShipment(s,indexes){
   const trucks=indexes.map(i=>s.trucks[i]);
   const all=trucks.length===s.trucks.length;
   const scoped={...s,trucks,consolidated:true};
+  const dates=[...new Set(trucks.map(t=>t.dispatch||s.dispatch||s.issued))];
+  if(dates.length===1&&dates[0])scoped.issued=dates[0];
   const sums=allocated(scoped);
   const selected=new Set(indexes);
   const before=s.lines.map(()=>0),amounts=s.lines.map(()=>0);

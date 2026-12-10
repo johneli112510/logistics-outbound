@@ -1,9 +1,19 @@
 import {check} from './model.js';
 
-export async function printRegister(db,s,method,input){
+export async function printRegister(db,s,method,input,sequenceKind){
  await db.prepare(`CREATE TABLE IF NOT EXISTS print_register (
   kind INTEGER NOT NULL, number TEXT COLLATE NOCASE NOT NULL, shipment TEXT NOT NULL,
   scope TEXT NOT NULL, PRIMARY KEY(kind,number))`).run();
+ if(method==='GET'&&sequenceKind){
+  const kind=Number(sequenceKind),base=s.numberBase||s.orderNo;
+  check([1,2,3].includes(kind),'Invalid document type');
+  const prefix=base+'.';
+  const row=await db.prepare(`SELECT max(CAST(substr(number,?) AS INTEGER)) last
+   FROM print_register WHERE kind=? AND substr(number,1,?)=? COLLATE NOCASE
+   AND length(substr(number,?)) BETWEEN 1 AND 12 AND substr(number,?) NOT GLOB '*[^0-9]*'`)
+   .bind([...prefix].length+1,kind,[...prefix].length,prefix,[...prefix].length+1,[...prefix].length+1).first();
+  return Response.json({base,next:Number(row.last||0)+1});
+ }
  if(method==='GET'){
   const rows=await db.prepare('SELECT kind,number,scope FROM print_register WHERE shipment=? ORDER BY rowid').bind(s.id).all();
   return Response.json(rows.results);
