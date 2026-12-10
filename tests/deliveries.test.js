@@ -171,3 +171,17 @@ test('PDF renderer can retrieve bundled font data from the Worker',async()=>{
  assert.equal(response.status,200);
  assert.match(new TextDecoder().decode((await response.arrayBuffer()).slice(0,100)),/ChromSerifOTF/);
 });
+test('manual print register permits copies and replacement numbers, rejects cross-delivery duplicates atomically',async()=>{
+ const api=client(fixture());
+ const make=async id=>{const r=await api('','POST',{...order,orderNo:id,trucks:[...order.trucks,{plate:'Extra',loads:[]}]});return '/'+r.data.id+'/print-register'};
+ const first=await make('MAN-A'),second=await make('MAN-B');
+ const save=(path,entries,kind=2)=>api(path,'POST',{kind,entries},1);
+ const entry={scope:'0',number:'001/A'};
+ assert.equal((await save(first,[entry])).status,200);
+ assert.equal((await save(first,[entry])).status,200);
+ assert.equal((await save(first,[{...entry,number:'002/A'}])).status,200);
+ assert.equal((await save(second,[{scope:'1',number:'003/A'},{...entry,number:'001/a'}])).status,409);
+ assert.deepEqual((await api(second)).data,[]);
+ assert.equal((await save(second,[{scope:'0,1',number:'DR-001'}],3)).status,200);
+ assert.equal((await save(second,[{scope:'0,1',number:'PL-001'}],1)).status,200);
+});

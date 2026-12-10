@@ -116,10 +116,37 @@ async function printDoc(n,idx,clean=false){
   return archive[slot];
  });
  if(pages.some(page=>!page))throw Error('This print option is unavailable in the issued archive.');
- paper.innerHTML=pages.join('');
+ const numbered=n>0&&pages.every(page=>page.includes('data-manual-title='));
+ const fragments=pages.map(page=>{const template=document.createElement('template');template.innerHTML=page;return template.content});
+ let entries=[];
+ if(numbered){
+  const path='/'+s.id+'/print-register',history=await api(path);
+  const scopes=combine?[indexes.join(',')]:indexes.map(String);
+  const titles=printLanguage==='ar'?['','قائمة التعبئة رقم','الفاتورة التجارية رقم','إيصال التسليم رقم']:['','Packing List No.','Commercial Invoice No.','Delivery Receipt No.'];
+  for(const [j,scope] of scopes.entries()){
+   const previous=history.filter(row=>row.kind===n&&row.scope===scope).at(-1);
+   const trucks=scope.split(',').map(i=>Number(i)+1).join(', ');
+   const input=window.prompt(titles[n]+' · Truck '+trucks+' — enter your manual number. Keep the same number for a copy.',previous?.number||'');
+   if(input===null)return;
+   const number=input.trim();
+   if(!number||number.length>60)throw Error('Enter a manual document number of 1–60 characters.');
+   entries.push({scope,number});
+   for(const group of fragments[j].querySelectorAll('[data-manual-title]')){
+    const text=group.querySelector('text');group.replaceChildren(text);
+    text.textContent=titles[n]+' '+number;
+    if(text.textContent.length>32){text.setAttribute('textLength',n===3?'365':'245');text.setAttribute('lengthAdjust','spacingAndGlyphs')}
+   }
+   const invoice=history.filter(row=>row.kind===2&&row.scope===scope).at(-1);
+   if(n===3&&invoice)for(const group of fragments[j].querySelectorAll('[data-invoice-reference]')){
+    const text=group.querySelector('text');if(text){group.replaceChildren(text);text.textContent=invoice.number}
+   }
+  }
+ }
+ paper.replaceChildren(...fragments);
  const URLs=[...new Set([...paper.querySelectorAll('image')].map(el=>el.getAttribute('href')).filter(Boolean))];
  await Promise.all(URLs.map(src=>{const image=new Image();image.src=src;return image.decode()}));
  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+ if(numbered)await api('/'+s.id+'/print-register','POST',{kind:n,entries});
  window.print()
 }
 app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description'].includes(key))summary.innerHTML=balance()});

@@ -64,7 +64,7 @@ function heading(s,d,invoice,continued){
   y=Math.max(invoice?177:158,y+Math.max(left.length*10,right.length*12)+28)
  }
  const title=wrap(s.printArabic?translate(d.title):d.title,247,11,true);
- html+=block(71,y,title,11,true,13)+text(322,y,'Dubai, at '+date(s.issued||s.dispatch),10,true)+'@@PAGE@@';
+ html+='<g data-manual-title="1">'+block(71,y,title,11,true,13)+'</g>'+text(322,y,'Dubai, at '+date(s.issued||s.dispatch),10,true)+'@@PAGE@@';
  const pageY=y;y+=13*(title.length-1)+4;html+=line(71,y,535,y);y+=11;
  if(continued)return {html,y:y+5,pageY};
  const pair=(label,v,rightLabel,rightVal)=>{
@@ -178,7 +178,7 @@ function receiptForTruck(s,lang,truck){
  const d=details(s,false,palletGroups(s));
  const label=(en,ar)=>rtl?ar:en;
  let body='';
- const letterhead=text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true);
+ const letterhead='<g data-manual-title="1">'+text(55,57,label('DELIVERY RECEIPT','إيصال التسليم'),14,true)+'</g>';
  const fields=[
   [label('Consignee','المرسل إليه'),s.consignee],[label('Shipper / Exporter','الشاحن / المصدر'),s.shipper],
   [label('Delivery Address','عنوان التسليم'),s.destination],[label('Mode of Transport','وسيلة النقل'),s.transportMode],
@@ -187,7 +187,7 @@ function receiptForTruck(s,lang,truck){
   [label('UAE Clearing Agent','وكيل التخليص في الإمارات'),s.clearingFrom],[label('Destination Clearing Agent','وكيل التخليص في الوجهة'),s.clearingTo],
   [label('Truck No.','رقم الشاحنة'),s.trucks.map(t=>t.plate).join(', ')]
  ];
- const column=(x,list)=>{let y=10;for(const [k,v] of list){const lines=wrap(v,223,9);body+=text(x,y,k,9,true)+block(x,y+12,lines,9);y+=16+10*lines.length}return y};
+ const column=(x,list)=>{let y=10;for(const [k,v] of list){const lines=wrap(v,223,9);body+=text(x,y,k,9,true)+(k===label('Invoice No.','رقم الفاتورة')?'<g data-invoice-reference="1">'+block(x,y+12,lines,9)+'</g>':block(x,y+12,lines,9));y+=16+10*lines.length}return y};
  let y=Math.max(column(rtl?310:65,fields.slice(0,5)),column(rtl?65:310,fields.slice(5)))+10;
  const widths=[132,231,102],head=cells([label('No. & Kind of Packages','عدد ونوع الطرود'),label('Description of Goods','وصف البضائع'),label('Gross Weight','الوزن الإجمالي')],widths,true);
  body+=drawRow(65,y,widths,head,true);y+=head.h;

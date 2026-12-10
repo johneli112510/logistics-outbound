@@ -1,3 +1,4 @@
+import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
 import {artwork} from './artwork.js';
 import {numbers,freeNumbers,remember,catalog,edited,insert,nextDelivery,archive} from './orders.js';
@@ -39,10 +40,14 @@ async function route(req,env){
     body.delivery=1;check(await insert(db,body,body.orderNo,now),'Order, invoice or packing list number already exists',409);
     return json({...body,revision:1},201)
   }
-  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch|next|issue|documents))?$/);
+  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch|next|issue|documents|print-register))?$/);
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);
   let s=JSON.parse(row.body);const op=m[2]||m[4],idx=Number(m[3]);
   check(!s.deleted,'Document deleted',404);
+  if(op==='print-register'&&['GET','POST'].includes(method)){
+    if(method==='POST')check(Number(req.headers.get('If-Match'))===row.revision,'Reload this shipment before printing.',409);
+    return printRegister(db,s,method,method==='POST'?await formJSON(req):null);
+  }
   if(method==='GET'&&op==='documents'){
     check(s.snapshot,'No issued copy for this delivery',404);
     const file=await env.POD.get(s.snapshot);check(file,'Issued copy unavailable',503);
