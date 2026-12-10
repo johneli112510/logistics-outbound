@@ -110,7 +110,9 @@ const markWidth=55*width/210,markHeight=30*height/297;
 function printMarks(s,centers,top){
  return ['stampImage','signatureImage'].map((key,i)=>{
   const src=imageFor(s,key);
-  return src?picture(src,centers[i]-markWidth/2,top,markWidth,markHeight).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"'):'';
+  const scale=key==='signatureImage' ? 0.85 : 1;
+  const w=markWidth*scale,h=markHeight*scale;
+  return src?picture(src,centers[i]-w/2,top+(markHeight-h)/2,w,h).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"'):'';
  }).join('');
 }
 export function companyForm(s,invoice,lang='en'){
