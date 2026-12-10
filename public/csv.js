@@ -1,5 +1,5 @@
 export const columns=['ref','description','hs','origin','uom','qty','price'];
-function parse(text,required,allowed,limit){
+export function parse(text,required,allowed,limit){
   const rows=[];let row=[],cell='',quoted=false,closed=false;
   text=text.replace(/^\uFEFF/,'');
   for(let i=0;i<text.length;i++){

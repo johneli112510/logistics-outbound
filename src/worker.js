@@ -1,3 +1,4 @@
+import {tracker} from './tracker.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
@@ -30,6 +31,7 @@ async function route(req,env){
   if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
 
   check(db,'The Worker is missing its DB database binding.',503);
+  if(p==='/api/inbound/tracker')return tracker(req,db,formJSON);
   if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON);
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){

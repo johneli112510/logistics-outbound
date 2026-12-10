@@ -1,0 +1,44 @@
+import {esc} from './documents.js';
+import {parse} from './csv.js';
+import {fields,totals} from './tracker-fields.js';
+const el=id=>document.getElementById(id);
+let records=[],selected;
+async function call(rows){
+ const response=await fetch('/api/inbound/tracker',rows?{method:'POST',headers:{'Content-Type':'application/json','X-Logistics-Request':'1'},body:JSON.stringify({rows})}:{});
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error);
+ return data;
+}
+const columns=[['po','PO'],['supplier','Supplier'],['item','Item'],['project','Project'],['eta','ETA'],['awb','AWB'],['aed','AED value'],['dutyEstimate','Est. duty'],['received','Received'],['storage','Storage'],['posted','Posted'],['released','Released']];
+function render(){
+ const query=el('search').value.trim().toLowerCase();
+ const filtered=records.filter(r=>['po','supplier','item','project','projectNo','awb'].some(k=>r[k].toLowerCase().includes(query)));
+ el('results').innerHTML='<table><thead><tr>'+columns.map(([,label])=>'<th>'+label+'</th>').join('')+'<th></th></tr></thead><tbody>'+filtered.map(r=>{
+  const t=totals(r),data={...r,aed:t.aed?.toFixed(2),dutyEstimate:t.duty?.toFixed(2)};
+  return '<tr>'+columns.map(([k])=>'<td>'+esc(data[k])+'</td>').join('')+'<td><button data-id="'+esc(r.id)+'">Open</button></td></tr>';
+ }).join('')+'</tbody></table>';
+}
+async function refresh(){records=await call();render()}
+async function run(fn){try{el('feedback').textContent='';await fn()}catch(e){el('feedback').textContent=e.message}}
+function edit(row={}){
+ selected=row;
+ const groups=[['Purchase order',0,9],['Project',9,13],['Logistics',13,19],['Receiving and storage',19,25]];
+ el('fields').innerHTML=groups.map(([label,from,to])=>'<fieldset><legend>'+label+'</legend><div class="grid">'+fields.slice(from,to).map(([k,title,type])=>'<label>'+title+'<input name="'+k+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(row[k])+'"></label>').join('')+'</div></fieldset>').join('');
+ el('editor').showModal();
+}
+el('search').oninput=render;
+el('add').onclick=()=>edit();
+el('close').onclick=()=>el('editor').close();
+el('results').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;if(id)edit(records.find(r=>r.id===id))};
+el('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
+ await call([{...selected,...Object.fromEntries(new FormData(e.target))}]);el('editor').close();await refresh();
+})};
+el('import').onchange=e=>run(async()=>{
+ const file=e.target.files[0];if(!file)return;
+ const rows=parse(await file.text(),['id','po','supplier'],['id',...fields.map(([k])=>k)],3000);
+ if(rows.some(r=>!/^SMME-[0-9]+$/.test(r.id)||!(r.po||r.supplier||r.item)))throw Error('Use the converted SMME tracker CSV.');
+ let added=0;
+ for(let i=0;i<rows.length;i+=40)added+=(await call(rows.slice(i,i+40))).added;
+ await refresh();el('feedback').textContent=added+' rows imported. Existing row IDs were skipped.';e.target.value='';
+});
+run(refresh);
