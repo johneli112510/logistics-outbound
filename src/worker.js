@@ -1,3 +1,4 @@
+import {notify} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
@@ -17,7 +18,7 @@ async function identity(req,env){
   let diff=0;for(let j=0;j<a.length;j++)diff|=a[j]^b[j];return known&&i>0&&!diff?name:''
 }
 async function formJSON(req){const body=await req.text();check(body.length<=450000,'Shipment too large',413);try{return JSON.parse(body)}catch{check(false,'Invalid JSON')}}
-async function route(req,env){
+async function route(req,env,ctx){
   const actor=await identity(req,env);
   if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
   const url=new URL(req.url),p=url.pathname,method=req.method;
@@ -30,7 +31,7 @@ async function route(req,env){
   if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
 
   check(db,'The Worker is missing its DB database binding.',503);
-  if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON);
+  if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON,event=>notify(env,ctx,event));
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
     const rows=await db.prepare("SELECT id,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();return json(rows.results)
@@ -98,10 +99,15 @@ async function route(req,env){
     if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);
     check(false,'Order, document number or revision conflict. Check document numbers and reload.',409)
   }
+  if(['issue','dispatch','events'].includes(op)){
+    const status=s.events.at(-1).status;
+    notify(env,ctx,{id:'outbound-'+s.id+'-'+(row.revision+1),people:[s.manager],
+     subject:'Outbound '+s.orderNo+' · '+status,text:'Order '+s.orderNo+'\nProject '+s.project+'\nStatus: '+status});
+  }
   return json({...s,revision:row.revision+1})
 }
-export default {async fetch(req,env){
- let res;try{res=await route(req,env)}catch(e){const path=new URL(req.url).pathname;
+export default {async fetch(req,env,ctx){
+ let res;try{res=await route(req,env,ctx)}catch(e){const path=new URL(req.url).pathname;
  if(!e.status)console.error('Logistics request failed',req.method,path,e.name,e.message);
  const message=path==='/api/shipments'&&req.method==='GET'?'Shipment list unavailable. Check the DB binding and the shipments table.':
  path==='/api/shipments/choices'?'Saved choices could not be read from the database.':

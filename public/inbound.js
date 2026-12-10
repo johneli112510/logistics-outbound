@@ -2,10 +2,10 @@ import {shipmentGroups,totals} from './tracker-fields.js';
 import {esc} from './documents.js';
 const app=document.querySelector('#inbound'),feedback=document.querySelector('#feedback');
 let shipment=null;
-async function request(path='',body){
+async function request(path='',body,method=body?'POST':'GET'){
  const headers={'X-Logistics-Request':'1'};
  if(body){headers['Content-Type']='application/json';if(shipment)headers['If-Match']=String(shipment.revision)}
- const response=await fetch('/api/inbound'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined});
+ const response=await fetch('/api/inbound'+path,{method,headers,body:body?JSON.stringify(body):undefined});
  const data=await response.json();
  if(!response.ok)throw Error(data.error||'Request failed');
  return data;
@@ -31,9 +31,10 @@ function shipmentDetails(s={}){
  const saved=s.details||{}, amounts=totals(saved);
  const received=s.history?.at(-1)?.date;
  return shipmentGroups.map(([title,fields])=>'<details class="panel"><summary>'+title+'</summary><div class="grid">'+fields.map(([key,label,type])=>{
+  if(type==='calculated')return '<label>'+label+'<input data-estimated-duty readonly value="'+(amounts.duty?.toFixed(2)??'')+'"></label>';
   if(type==='textarea')return '<label class="inbound-wide">'+label+'<textarea name="detail-'+key+'" rows="5" maxlength="3000">'+esc(saved[key])+'</textarea></label>';
   return '<label>'+label+'<input name="detail-'+key+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" min="0" ':'')+'maxlength="240" value="'+esc(saved[key])+'"></label>';
- }).join('')+'</div>'+(title==='Logistics details'&&amounts.aed!=null?'<p>AED value '+amounts.aed.toFixed(2)+' · Estimated duty AED '+amounts.duty.toFixed(2)+'</p>':'')+
+ }).join('')+'</div>'+(title==='Logistics details'&&amounts.aed!=null?'<p>AED value '+amounts.aed.toFixed(2)+'</p>':'')+
  (title==='Receiving and storage'&&received?'<p>Latest recorded receipt '+esc(received)+'</p>':'')+'</details>').join('');
 }
 function readDetails(data){
@@ -46,13 +47,19 @@ function create(){
 function detail(s){
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span></div><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Delete shipment')+'</div><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
  (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
  (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(h.date),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
 }
+app.addEventListener('input',e=>{
+ const form=e.target.form,box=form?.querySelector('[data-estimated-duty]');
+ if(!box)return;
+ box.value=totals(readDetails(new FormData(form))).duty?.toFixed(2)??'';
+});
 app.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.id)run(async()=>detail(await request('/'+b.dataset.id)));
+ if(b.dataset.action==='delete'&&confirm('Delete '+shipment.reference+' from Inbound shipments?'))run(async()=>{await request('/'+shipment.id,{},'DELETE');await list();feedback.textContent='Shipment deleted.'});
  if(b.dataset.action==='list')run(list);
  if(b.dataset.action==='new')create();
  if(b.dataset.action==='add')app.querySelector('#lines').insertAdjacentHTML('beforeend',line());
