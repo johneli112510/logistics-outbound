@@ -11,3 +11,5 @@ fieldset{border:1px solid #b9c9bf;border-radius:5px;margin:14px 0;padding:12px}l
 @media print{#draftPreview{display:none}}
 
 #app [aria-invalid="true"]{border:2px solid #b22323;background:#fff4f4}
+
+.developer-credit{margin-block-start:2rem;font-size:.875rem;text-align:center}

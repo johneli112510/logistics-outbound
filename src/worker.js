@@ -1,3 +1,4 @@
+// Develop by eligioardales.app
 import {notify} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';

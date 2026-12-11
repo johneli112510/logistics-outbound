@@ -1,3 +1,4 @@
+// Develop by eligioardales.app
 import {fixed,currencyCodes} from './currency.js';
 import {unitPrice,missingFields} from './draft-fields.js';
 import {shippingChoices,itemChoices} from './saved-fields.js';
