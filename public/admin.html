@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff Accounts · Logistics Desk</title><link rel="stylesheet" href="/desk.css"></head>
+<body><header><div class="brand">Logistics Desk</div><a href="/">Outbound</a><a href="/inbound.html">Inbound</a></header><main>
+<h1>Staff Accounts</h1><p role="status" id="status"></p>
+<form id="account" class="panel"><div class="grid">
+<label>Username<input name="name" required maxlength="64" pattern="[a-zA-Z0-9_.\-]+" autocomplete="off"></label>
+<label>Password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+</div><button class="primary" name="action" value="create">Create user</button> <button name="action" value="reset">Reset password</button></form>
+<div id="accounts"></div><footer class="developer-credit"><a href="https://eligioardales.app">Develop by eligioardales.app</a></footer>
+</main><script type="module" src="/admin.js"></script></body></html>

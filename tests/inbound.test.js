@@ -42,3 +42,22 @@ test('staff accounts accept eight characters and reject seven',async()=>{
   assert.equal((await worker.fetch(new Request('https://test.local/api/inbound',{headers}),env)).status,status);
  }
 });
+
+test('configured admin manages database staff without changing the legacy accounts',async()=>{
+ const env={...fixture(),STAFF_ADMIN:'tester'};
+ const call=(path,name,password,body)=>worker.fetch(new Request('https://test.local'+path,{
+  method:body?'POST':'GET',headers:{Authorization:'Basic '+btoa(name+':'+password),Origin:'https://test.local','X-Logistics-Request':'1'},
+  body:body?JSON.stringify(body):undefined
+ }),env);
+ const admin=body=>call('/api/staff-accounts','tester','local-test-only-password-123',body);
+ const user=(password,path='/api/inbound')=>call(path,'warehouse',password);
+ assert.equal((await admin({name:'warehouse',password:'abc12345',action:'create'})).status,200);
+ assert.equal((await user('abc12345')).status,200);
+ assert.equal((await user('abc12345','/api/staff-accounts')).status,403);
+ assert.deepEqual(await (await admin()).json(),[{username:'warehouse',enabled:1}]);
+ assert.equal((await admin({name:'warehouse',password:'def67890',action:'reset'})).status,200);
+ assert.equal((await user('abc12345')).status,401);
+ assert.equal((await user('def67890')).status,200);
+ assert.equal((await admin({name:'warehouse',action:'disable'})).status,200);
+ assert.equal((await user('def67890')).status,401);
+});

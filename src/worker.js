@@ -1,4 +1,5 @@
 // Develop by eligioardales.app
+import {managedLogin,staffAccounts} from './staff.js';
 import {notify} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
@@ -16,7 +17,10 @@ async function identity(req,env){
   let pair;try{pair=atob(header.slice(6))}catch{return ''}
   const i=pair.indexOf(':'),name=pair.slice(0,i),password=pair.slice(i+1),known=Object.hasOwn(users,name)&&typeof users[name]==='string'&&users[name].length>=8;
   const [a,b]=await Promise.all([digest(password),digest(known?users[name]:'unconfigured account')]);
-  let diff=0;for(let j=0;j<a.length;j++)diff|=a[j]^b[j];return known&&i>0&&!diff?name:''
+  let diff=0;for(let j=0;j<a.length;j++)diff|=a[j]^b[j];if(i<=0)return '';
+  if(known&&!diff)return name;
+  if(Object.hasOwn(users,name)||password.length<8||password.length>128)return '';
+  return await managedLogin(env.DB,name,password)?name:''
 }
 async function formJSON(req){const body=await req.text();check(body.length<=450000,'Shipment too large',413);try{return JSON.parse(body)}catch{check(false,'Invalid JSON')}}
 async function route(req,env,ctx){
@@ -24,6 +28,11 @@ async function route(req,env,ctx){
   if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
   const url=new URL(req.url),p=url.pathname,method=req.method;
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
+  if(p==='/admin'||p==='/admin.html'||p==='/admin.js'||p==='/api/staff-accounts'){
+    const legacy=JSON.parse(env.STAFF_USERS);
+    check(actor===env.STAFF_ADMIN&&Object.hasOwn(legacy,actor),'Staff administrator access required',403);
+    if(p==='/api/staff-accounts')return staffAccounts(req,env,formJSON);
+  }
   if(method==='GET'&&p.startsWith('/pdf-resources/'))return pdfResource(req,env.ASSETS,p.slice('/pdf-resources/'.length));
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   const db=env.DB;
