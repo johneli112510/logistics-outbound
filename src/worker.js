@@ -14,7 +14,7 @@ async function identity(req,env){
   const header=req.headers.get('Authorization')||'';
   if(!header.startsWith('Basic '))return '';
   let pair;try{pair=atob(header.slice(6))}catch{return ''}
-  const i=pair.indexOf(':'),name=pair.slice(0,i),password=pair.slice(i+1),known=Object.hasOwn(users,name)&&typeof users[name]==='string'&&users[name].length>=20;
+  const i=pair.indexOf(':'),name=pair.slice(0,i),password=pair.slice(i+1),known=Object.hasOwn(users,name)&&typeof users[name]==='string'&&users[name].length>=8;
   const [a,b]=await Promise.all([digest(password),digest(known?users[name]:'unconfigured account')]);
   let diff=0;for(let j=0;j<a.length;j++)diff|=a[j]^b[j];return known&&i>0&&!diff?name:''
 }

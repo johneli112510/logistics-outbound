@@ -33,3 +33,12 @@ test('inbound planning, duplicate references, partial receiving, conflicts and c
  assert.deepEqual(await (await call('/api/shipments')).json(),[]);
  assert.equal((await (await call(root)).json()).length,1);
 });
+
+test('staff accounts accept eight characters and reject seven',async()=>{
+ const env=fixture();
+ env.STAFF_USERS=JSON.stringify({first:'A1b2C3d4',second:'E5f6G7h8',short:'ABC1234'});
+ for(const [name,password,status] of [['first','A1b2C3d4',200],['second','E5f6G7h8',200],['short','ABC1234',401],['first','wrong123',401]]){
+  const headers={Authorization:'Basic '+btoa(name+':'+password)};
+  assert.equal((await worker.fetch(new Request('https://test.local/api/inbound',{headers}),env)).status,status);
+ }
+});
