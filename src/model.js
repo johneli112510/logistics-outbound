@@ -7,7 +7,7 @@ function required(v,label){const s=field(v);check(s,label+' is required');return
 function decimal(v,places,max,label){
   const s=String(v);check(new RegExp('^\\d{1,8}(\\.\\d{1,'+places+'})?$').test(s)&&Number(s)<=max,'Invalid '+label);return Number(s)
 }
-export const headers=['numberBase','orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','letterheadImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
+export const headers=['numberBase','orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','reverseCharge','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','letterheadImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
 export const lineFields=['ref','hs','origin','description','uom','descriptionAr'];
 export const truckFields=['invoiceNo','packingNo','receiptNo','pieces','dispatch','plate','driver','phone','type','transportMode','clearingFrom','clearingTo'];
 export const packFields=['pallet','dimensions','netKg','grossKg','drawing','packUom'];

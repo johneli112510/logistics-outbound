@@ -304,3 +304,16 @@ test('one unit across three pallets, sharing the final pallet with a second BOQ'
  assert.equal(pl.split('>ME-36<').length,2);
  for(const ref of ['2.10','2.17'])assert.equal(ci.split('>'+ref+'<').length,2);
 });
+
+test('invoice prints optional payment and reverse charge only when supplied',()=>{
+ const base={...order};
+ const text='Customer to account for VAT subject to reverse charge mechanism as per FTA, VAT Decree Law No. 8, Article 48';
+ const filled={...base,payment:'As agreed',reverseCharge:text};
+ const invoice=companyForm(filled,true).replace(/<[^>]+>/g,' ');
+ assert.match(invoice,/Payment Terms:/);
+ assert.match(invoice,/As agreed/);
+ assert.match(invoice,/reverse charge mechanism/);
+ for(const form of [companyForm({...base,payment:' ',reverseCharge:' '},true),companyForm(filled,false)]){
+  assert.doesNotMatch(form,/Payment Terms:|reverse charge mechanism/);
+ }
+});

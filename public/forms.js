@@ -79,7 +79,22 @@ function heading(s,d,invoice,continued){
  pair('Delivery Address:',s.destination);pair('Delivery terms:',s.terms);pair('Goods/Services:',s.goods);
  if(invoice){y+=15;html+=text(71,y,'Invoice amount in '+s.currency+':',10,true)+text(319,y,money(d.total),12,true);y+=4}
  else y+=4;
- html+=line(71,y,535,y);y+=invoice?22:14;
+ html+=line(71,y,535,y);
+ y+=invoice?22:14;
+ if(invoice){
+  const payment=String(s.payment??'').trim();
+  const reverseCharge=String(s.reverseCharge??'').trim();
+  if(payment||reverseCharge){
+   y-=10;
+   if(payment)pair('Payment Terms:',payment);
+   if(reverseCharge){
+    const wording=wrap(reverseCharge,459,9);
+    html+=block(71,y,wording,9);
+    y+=10*wording.length;
+   }
+   y+=6;
+  }
+ }
  const declaration=wrap(s.originText,459,9);html+=block(71,y,declaration,9);y+=12+10*(declaration.length-1);
  html+=text(71,y,'Gross weight: '+(d.gross?d.gross+' kg':''),9)+text(298,y,'Net weight: '+(d.net?d.net+' kg':''),9);y+=12;
  const pieces=wrap('number/type of packing pieces: '+(s.pieces||(d.count?d.count+' pallets':'')),219,9);
