@@ -3,7 +3,7 @@ import {moveRecord} from './record-bin.js';
 import {check} from './model.js';
 import {notify} from './notifications.js';
 import {isoDate,displayDate} from '../public/dates.js';
-import {checklist,summary,states,zones,modes,purposes,today,closed} from '../public/customs-rules.js';
+import {checklist,summary,states,taskFields,zones,modes,purposes,today,closed} from '../public/customs-rules.js';
 const text=(v,max=240,required=false)=>{
  const s=String(v??'').trim();
  check(s.length<=max&&(!required||s),'Check required fields and maximum lengths.');
@@ -40,7 +40,7 @@ async function create(db,b,actor){
  const source=await linked(db,kind,link);
  const r={kind,link,source,ref:text(b.ref,100,true),from:text(b.from,2,true).toUpperCase(),to:text(b.to,2,true).toUpperCase(),
   start:choice(b.start,zones),end:choice(b.end,zones),mode:choice(b.mode,modes),purpose:choice(b.purpose,purposes),
-  owner:text(b.owner,100,true),date:date(b.date),createdBy:actor,history:[],ruleVersion:'0.1.0'};
+  owner:text(b.owner,100,true),date:date(b.date),createdBy:actor,history:[],ruleVersion:'0.1.2'};
  check(/^[A-Z]{2}$/.test(r.from)&&/^[A-Z]{2}$/.test(r.to),'Use two-letter country codes.');
  check(kind==='Inbound'?r.to==='AE'&&r.from!=='AE':kind==='Local'?r.from==='AE'&&r.to==='AE':r.from==='AE'&&r.to!=='AE','Use Local for UAE movements, Inbound for UAE imports or Outbound for UAE exports.');
  check((r.from==='AE')===(r.start!=='Overseas')&&(r.to==='AE')===(r.end!=='Overseas'),'Check mainland, zone or overseas endpoints.');
@@ -58,10 +58,10 @@ function details(r,b){
  check(Number(r.recovered)<=Number(r.deposit),'Refund exceeds deposit.');
 }
 function updateTask(t,b,actor,admin){
+ b={...t,...b};
  const status=choice(b.status,states),note=text(b.note,1200),ref=text(b.reference);
  check(!['Rejected','On hold','Not applicable'].includes(status)||note,'Add a reason for the exception.');
- check(status!=='Not applicable'||admin,'An administrator must confirm an exemption.',403);
- check(status!=='Completed'||ref||note||t.file,'Enter evidence or a verification note.');
+ check(status!=='Not applicable'||admin||t.status==='Not applicable','Select Not Required to skip a task.',403);
  check(status!=='Completed'||b.completed,'Enter the completion date.');
  check(status!=='Submitted'||b.submitted,'Enter the submission date.');
  const submitted=date(b.submitted),completed=status==='Completed'?date(b.completed):'';
@@ -151,9 +151,14 @@ export async function customs(req,env,actor,admin,json,ctx){
  check(!key||Number(req.headers.get('If-Match'))===rev,'Case changed. Reopen it before saving.',409);
  check(!r.archived||op==='archive','Reopen the archived case first.',409);
  let action='Created',file,previous;
+ const audit={};
  if(op==='task'){
+  const before={...t};
   updateTask(t,b,actor,admin);
-  action=[t.title,t.status,t.owner,displayDate(t.due),t.reference,t.note].filter(Boolean).join(' · ');
+  audit.task=Number(index);
+  audit.changes=Object.keys(taskFields).filter(k=>(before[k]??'')!==(t[k]??''))
+   .map(k=>[k,before[k]??'',t[k]??'']);
+  action=t.title+' · '+(audit.changes.length?t.status:'Saved without changes');
  }else if(op==='details'){
   details(r,b);r.owner=text(b.owner,100,true);r.date=date(b.date);
   action='Updated movement details';
@@ -161,15 +166,18 @@ export async function customs(req,env,actor,admin,json,ctx){
   const title=text(b.title,160,true);
   check(r.tasks.length<80&&!r.tasks.some(x=>x.title.toLowerCase()===title.toLowerCase()),'Duplicate task or 80-task limit.');
   r.tasks.push({title,phase:choice(b.phase,['Preparation','Clearance','Follow-up']),status:'Pending',owner:text(b.owner,100,true),due:date(b.due)});
+  audit.task=r.tasks.length-1;
+  audit.changes=['status','owner','due'].map(k=>[k,'',r.tasks[audit.task][k]]);
   action='Added · '+title;
  }else if(op==='file'){
-  check(!closed(t),'Reopen this task before replacing evidence.',409);
-  previous=t.file;file=await upload(req,env.POD,id);t.file=file;action='Evidence uploaded · '+t.title;
+  check(!closed(t)||!t.file,'Reopen this task before replacing evidence.',409);
+  audit.task=Number(index);
+  previous=t.file;file=await upload(req,env.POD,id);t.file=file;action=(previous?'Attachment replaced · ':'Attachment uploaded · ')+t.title;
  }else if(op==='archive'){
   check(admin,'Administrator required.',403);
   r.archived=!r.archived;action=r.archived?'Archived · '+text(b.reason,240,true):'Reopened';
  }
- r.history.push({at:now,actor,action});
+ r.history.push({at:now,actor,action,...audit});
  const body=JSON.stringify(r);
  let result;
  try{

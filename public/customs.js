@@ -3,7 +3,7 @@ import {moveToBin} from './move-to-bin.js';
 import {esc as e} from './documents.js';
 import {displayDate,dubaiTime} from './dates.js';
 import {dateField,dateFormData,enableCalendars} from './date-input.js';
-import {sources,checklist,summary,alertFor,states,modes,zones,purposes,countries} from './customs-rules.js';
+import {sources,checklist,summary,alertFor,states,taskFields,closed,modes,zones,purposes,countries} from './customs-rules.js';
 import {currencyCodes} from './currency.js';
 const root=document.querySelector('#customs'),msg=document.querySelector('#feedback'),base='/api/customs';
 enableCalendars(window);
@@ -118,16 +118,25 @@ async function start(){
  const kind=link?(params.has('inbound')?'Inbound':outbound.find(r=>r.id===link)?.kind==='Local'?'Local':'Outbound'):'Inbound';
  await initDraft(kind,link);
 }
+function historyHTML(entries){
+ const value=(k,v)=>e((['due','submitted','completed'].includes(k)?displayDate(v):v)||'—');
+ return entries.slice().reverse().map(h=>{
+  const changes=(h.changes||[]).map(([k,from,to])=>'<li><b>'+e(taskFields[k]||k)+'</b> · '+value(k,from)+' → '+value(k,to)+'</li>').join('');
+  return '<div class="history"><p>'+dubaiTime(h.at)+' · <strong>'+e(h.actor)+'</strong> · '+e(h.action)+'</p>'+(changes?'<ul>'+changes+'</ul>':'')+'</div>';
+ }).join('');
+}
 function taskHTML(t,i,r){
  const alert=alertFor(t);
  const source=sources[t.source];
- const choices=states.filter(x=>admin||x!=='Not applicable'||x===t.status);
+ const choices=states.filter(x=>x!=='Not applicable'||x===t.status);
+ const entries=r.history.filter(h=>h.task===i);
+ const history='<details><summary>Task history · '+entries.length+'</summary>'+(entries.length?historyHTML(entries):'<p>Earlier updates, if any, are in the case activity history.</p>')+'</details>';
  const evidence=t.file?'<a href="'+base+'/'+r.id+'/file/'+i+'">Download evidence</a>':'';
  return '<details class="task" id="task-'+i+'"><summary><span class="'+(alert?'warn':'tag')+'">'+e(alert||t.status)+'</span>'+e(t.title)+'<small>'+e(t.owner)+' · '+(displayDate(t.due)||'No due date')+' · '+e(t.status)+'</small></summary>'+
  (source?'<p><a href="'+source+'" target="_blank" rel="noopener">Check official guidance · '+e(t.source)+' ↗</a></p>':'')+
- '<form data-op="task/'+i+'"><fieldset '+(r.archived?'disabled':'')+'><div class="grid">'+select('Status','status',choices,t.status)+field('Assigned to','owner',t.owner,'required')+dateField('Due date','due',t.due)+dateField('Submitted','submitted',t.submitted)+dateField('Completed','completed',t.completed)+field('Authority','authority',t.authority||t.source)+field('Application / receipt ref.','reference',t.reference)+field('Fee in AED','fee',t.fee)+field('Originals held by','custody',t.custody)+field('Original copies','copies',t.copies,'type="number" min="0"')+field('Courier tracking','courier',t.courier)+area('Evidence notes or exception reason','note',t.note)+'</div>'+
- (r.archived?'':'<div class="actions">'+submit('Save task')+'<small>Only an administrator may mark a task not applicable.</small></div>')+'</fieldset></form>'+
- '<div class="actions">'+evidence+'</div>'+(!r.archived&&!['Completed','Not applicable'].includes(t.status)?'<form data-op="file/'+i+'" class="actions"><label>Evidence · PDF, PNG or JPEG up to 5 MiB<input name="file" type="file" required accept=".pdf,.jpg,.jpeg,.png"></label>'+submit(t.file?'Replace evidence':'Upload evidence')+'</form>':'')+'</details>';
+ '<form data-op="task/'+i+'"><fieldset '+(r.archived?'disabled':'')+'><div class="grid">'+select('Status','status',choices,t.status)+field('Assigned to','owner',t.owner,'required')+dateField('Due date','due',t.due)+dateField('Submitted','submitted',t.submitted)+dateField('Completed','completed',t.completed)+field('Authority','authority',t.authority??t.source)+field('Application / receipt ref.','reference',t.reference)+field('Fee in AED','fee',t.fee)+field('Originals held by','custody',t.custody)+field('Original copies','copies',t.copies,'type="number" min="0"')+field('Courier tracking','courier',t.courier)+area('Notes (reason required for On hold or Rejected)','note',t.note)+'</div>'+
+ (r.archived?'':'<div class="actions">'+submit('Save task')+'<small>Attachments are optional. Not Required stops reminders for this task. Each save records your username and changes.</small></div>')+'</fieldset></form>'+
+ '<div class="actions">'+evidence+'</div>'+(!r.archived&&(!closed(t)||!t.file)?'<form data-op="file/'+i+'" class="actions"><label>Optional attachment · PDF, PNG or JPEG up to 5 MiB<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>'+submit(t.file?'Replace attachment':'Upload attachment')+'</form>':'')+history+'</details>';
 }
 async function openCase(id,section=''){
  const r=await api(base+'/'+id);current=r;
@@ -141,7 +150,7 @@ async function openCase(id,section=''){
  (alerts.length?'<details><summary>Notifications · '+alerts.length+'</summary>'+alerts.map(a=>'<p>'+e(a.alert+' · '+a.title+' · '+a.owner+' '+displayDate(a.due))+'</p>').join('')+'</details>':'')+'</section>'+
  '<details id="movement"><summary>Movement, warehouse &amp; deposits</summary><form data-op="details"><fieldset '+(r.archived?'disabled':'')+'>'+operational(r)+'<p>Changing the movement date does not replace task deadlines. Clear expired reminder dates once resolved.</p>'+(r.archived?'':submit('Save movement details'))+'</fieldset></form></details>'+
  notice+(r.archived?'':'<details><summary>Add broker or country requirement</summary><form data-op="add"><div class="grid">'+field('Task','title','','required')+select('Phase','phase',['Preparation','Clearance','Follow-up'])+field('Assigned to','owner',r.owner,'required')+dateField('Due date','due')+'</div><p>'+submit('Add task')+'</p></form></details>')+
- sections+'<details><summary>Activity history · '+r.history.length+'</summary>'+r.history.slice().reverse().map(h=>'<p class="history">'+dubaiTime(h.at)+' · '+e(h.actor)+' · '+e(h.action)+'</p>').join('')+'</details>'+
+ sections+'<details><summary>Activity history · '+r.history.length+'</summary>'+historyHTML(r.history)+'</details>'+
  (admin?'<details><summary>Administration</summary><form data-op="archive">'+(r.archived?'':field('Reason for archiving','reason','','required'))+'<p>'+submit(r.archived?'Reopen case':'Archive and stop reminders')+'</p></form></details>':''));
  if(section){const el=$('#'+section);if(el){el.open=true;el.scrollIntoView({block:'center'})}}
 }
@@ -185,6 +194,7 @@ root.onsubmit=ev=>{
   const other=[...root.querySelectorAll('form[data-changed]')].some(f=>f!==form);
   if(other&&!confirm('Saving this section will discard edits in other sections. Continue?'))return;
   const data=dateFormData(form),file=op.startsWith('file/');
+  if(file&&!data.get('file')?.size)throw Error('Choose a file to upload, or use Save task without an attachment.');
   if(file&&current.tasks[+op.split('/')[1]].file&&!confirm('Replace the saved evidence file?'))return;
   const result=await api(op==='create'?base:base+'/'+current.id+'/'+op,file?data.get('file'):Object.fromEntries(data),current?.revision);
   dirty=false;

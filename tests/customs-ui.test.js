@@ -27,6 +27,16 @@ test('Customs dashboard, local case preview, creation, task save and reload',asy
   assert.match(root.innerHTML,/Download checklist CSV/);
   await submit('task/0',{status:'On hold',note:'Waiting for confirmation',owner:'tester'});
   assert.match(root.innerHTML,/Waiting for confirmation/);
+  assert.match(root.innerHTML,/Optional attachment/);
+  assert.doesNotMatch(root.innerHTML,/type="file" required/);
+  assert.match(root.innerHTML,/value="Not Required"/);
+  await submit('task/0',{status:'Not Required',owner:'tester',note:''});
+  assert.match(root.innerHTML,/Task history · 2/);
+  assert.match(root.innerHTML,/On hold → Not Required/);
+  assert.match(root.innerHTML,/Waiting for confirmation → —/);
+  await submit('task/0',{status:'Completed',completed:'2026-12-12',owner:'tester'});
+  assert.match(root.innerHTML,/Not Required → Completed/);
+  assert.match(root.innerHTML,/→ 12\/12\/2026/);
   assert.match(root.innerHTML,/Move to Recycle Bin/);
   globalThis.confirm=()=>false;await click('bin');assert.match(root.innerHTML,/LOCAL-01/);
   globalThis.confirm=()=>true;await click('bin');

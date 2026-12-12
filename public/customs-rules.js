@@ -18,12 +18,17 @@ export const sources={
 export const zones=['Mainland','Free zone','Bonded warehouse','Local warehouse provider','Overseas'];
 export const modes=['Road','Air','Sea','Multimodal','Rail'];
 export const purposes=['Commercial','Sample','Re-export','Temporary movement','Return','Collection','Transfer'];
-export const states=['Pending','Submitted','On hold','Rejected','Completed','Not applicable'];
+export const states=['Pending','Submitted','On hold','Rejected','Completed','Not Required','Not applicable'];
+export const taskFields={
+ status:'Status',owner:'Assigned to',due:'Due date',submitted:'Submitted',completed:'Completed',
+ authority:'Authority',reference:'Application / receipt ref.',fee:'Fee in AED',custody:'Originals held by',
+ copies:'Original copies',courier:'Courier tracking',note:'Notes'
+};
 export const eu='AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'.split(' ');
 export const countries=['AE','SA','QA','OM','BH','KW','EG','JO','LB','MA','TN','DZ','IQ','LY','TR','GB','CH','NO',...eu];
 export const today=(ms=Date.now())=>new Date(ms+14400000).toISOString().slice(0,10);
 export const offset=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
-export const closed=t=>['Completed','Not applicable'].includes(t.status);
+export const closed=t=>['Completed','Not Required','Not applicable'].includes(t.status);
 export function alertFor(t,day=today()){
  if(closed(t))return '';
  if(['On hold','Rejected'].includes(t.status))return t.status;

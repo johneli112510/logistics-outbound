@@ -46,7 +46,7 @@ test('Free-zone case, ownership, role checks, stale writes, custom tasks, refund
  await call('',{...local,ref:'local-01'},0,409);
  await call('',{...local,ref:'NEW',date:'2026-02-31'},0,400);
  await call(p+'/task/0',{status:'Not applicable',note:'Verified',owner:'buyer'},1,403);
- await call(p+'/task/1',{status:'Completed',completed:local.date,owner:'buyer'},1,400);
+ await call(p+'/task/1',{status:'Completed',owner:'buyer'},1,400);
  await call(p+'/task/0',{status:'Not applicable',owner:'buyer',note:'Broker confirmed'},1,200,'admin');
  await call(p+'/add',{title:'Test',owner:'buyer',phase:'Clearance'},1,409);
  await call(p+'/add',{title:'Test',owner:'buyer',phase:'Clearance'},2);
@@ -105,4 +105,45 @@ test('Scheduled email disabled by default and sends only summary notifications t
   env.CUSTOMS_EMAIL='enabled';await real.scheduled({},env,ctx);await Promise.all(jobs);
   assert.equal(sent.length,1);assert.deepEqual(sent[0].to,['buyer@example.test']);assert.ok(!sent[0].attachments);
  }finally{globalThis.fetch=original}
+});
+test('Staff can complete without a file, reference or note and attach evidence later',async()=>{
+ const {call,env}=setup(),{id}=await call('',local,0,201),p='/'+id;
+ const bucket=env.POD;delete env.POD;
+ await call(p+'/task/0',{status:'Completed',completed:local.date,actor:'admin',history:[]},1);
+ const r=await call(p);
+ assert.equal(r.tasks[0].by,'buyer');assert.equal(r.tasks[0].file,undefined);
+ assert.equal(r.history[1].actor,'buyer');assert.equal(r.history[1].task,0);
+ assert.deepEqual(r.history[1].changes,[['status','Pending','Completed'],['completed','',local.date]]);
+ env.POD=bucket;
+ await call(p+'/file/0',new TextEncoder().encode('%PDF-1.7'),2);
+ assert.equal(await call(p+'/file/0'),'%PDF-1.7');
+ assert.equal((await call(p)).history.at(-1).task,0);
+});
+test('Not Required stops task alerts, can be edited and reversed, and logs staff and values',async()=>{
+ const {call}=setup(),{id}=await call('',{...local,date:'2020-01-01'},0,201),p='/'+id;
+ const original=await call(p),title=original.tasks[0].title;
+ const list=async()=> (await call()).items[0];
+ const before=await list();
+ await call(p+'/task/0',{status:'Not Required'},1);
+ assert.equal((await list()).remaining,before.remaining-1);
+ assert.ok(!(await list()).alerts.some(x=>x.title===title));
+ await call(p+'/task/0',{status:'Pending'},1,409);
+ await call(p+'/task/0',{owner:'coordinator',reference:'Q100',note:'New scope'},2,200,'admin');
+ await call(p+'/task/0',{status:'Pending',reference:'Q101',note:''},3);
+ const r=await call(p);
+ assert.equal(r.history.length,4);
+ assert.equal(r.tasks[0].owner,'coordinator');
+ assert.equal(r.history[2].actor,'admin');
+ assert.ok(r.history[2].changes.some(([k,a,b])=>k==='owner'&&a==='buyer'&&b==='coordinator'));
+ assert.deepEqual(r.history[3].changes,[['status','Not Required','Pending'],['reference','Q100','Q101'],['note','New scope','']]);
+ assert.ok((await list()).alerts.some(x=>x.title===title));
+ assert.equal((await list()).remaining,before.remaining);
+});
+test('Legacy case history survives and saved Not applicable tasks can be changed by staff',async()=>{
+ const {call,env}=setup(),{id}=await call('',local,0,201),p='/'+id;
+ const legacy={actor:'admin',action:'Previous saved task',at:'2026-12-01T12:00:00Z'};
+ env.DB.prepare("UPDATE customs_cases SET body=json_set(body,'$.tasks[0].status','Not applicable','$.history[1]',json(?)) WHERE id=?").bind(JSON.stringify(legacy),id).run();
+ await call(p+'/task/0',{status:'Not Required'},1);
+ const r=await call(p);assert.deepEqual(r.history[1],legacy);
+ assert.deepEqual(r.history[2].changes,[['status','Not applicable','Not Required']]);
 });
