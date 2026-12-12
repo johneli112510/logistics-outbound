@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
 import {fixture} from './fixture.js';
-import {documentHTML} from '../public/documents.js';
+import {documentHTML,printableArchive} from '../public/documents.js';
 import {companyForm} from '../public/forms.js';
 
 function team(){
@@ -35,9 +35,9 @@ test('outbound creator comes from login and survives a different editor, issuer 
  assert.equal(issued.createdBy,'alice');
  assert.equal(issued.events.at(-1).actor,'bob');
  const sheets=await call('bob',path+'/documents');
- for(const i of [0,1,5])assert.match(sheets[i],/Created by: alice/);
- for(const i of [2,3,4])assert.match(sheets[i],/أنشأه: alice/);
- assert.match(documentHTML(issued,0,0),/Created by: alice/);
+ assert.equal(sheets.length,6);
+ for(const sheet of sheets)assert.doesNotMatch(sheet.replace(/<[^>]+>/g,' '),/Created by:|أنشأه:|alice|bob/);
+ assert.doesNotMatch(documentHTML(issued,0,0),/Created by:|alice/);
  assert.deepEqual(await call('alice',path+'/documents'),sheets);
  const next=await call('bob',path+'/next',{});
  assert.equal(next.createdBy,'bob');
@@ -63,13 +63,23 @@ test('legacy records stay unattributed after a new editor saves',async()=>{
  assert.equal(edited.createdBy,undefined);
  assert.doesNotMatch(companyForm(edited,true),/Created by:/);
 });
-test('every invoice and packing page shows escaped attribution',()=>{
+test('every invoice and packing page omits creator attribution',()=>{
  const lines=Array.from({length:60},(_,i)=>({...line,ref:String(i)}));
  const s={...order,createdBy:'A&B',lines,trucks:[{plate:'A1',loads:lines.map((l,line)=>({line,qty:1,pallet:String(line+1)}))}]};
  for(const invoice of [false,true]){
   const html=companyForm(s,invoice);
   const pages=html.split('<svg ').slice(1);
   assert.ok(pages.length>1);
-  for(const page of pages)assert.match(page,/Created by: A&amp;B/);
+  for(const page of pages)assert.doesNotMatch(page,/Created by:|A&amp;B/);
+ }
+});
+
+test('0.3.26 reprint excludes creator on every page while retaining document content and originals',()=>{
+ const content='<text x="71" y="110">Created by: customer note</text>';
+ for(const [x,label,anchor] of [[71,'Created by: ','start'],[55,'Created by: ','start'],[524.28,'أنشأه: ','end'],[540.28,'أنشأه: ','end']]){
+  const tag=`<text x="${x}" y="70" font-size="8" font-weight="normal" text-anchor="${anchor}">${label}alice</text>`;
+  const original=('<svg>'+tag+content+'</svg>').repeat(2);
+  assert.equal(printableArchive(original),('<svg>'+content+'</svg>').repeat(2));
+  assert.match(original,/alice/);
  }
 });

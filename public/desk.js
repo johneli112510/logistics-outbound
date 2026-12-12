@@ -8,7 +8,7 @@ import {companyForm,receipt} from './forms.js';
 import {truckRoster,alignSampleNumbers,sampleDelivery,nextTruckNumber,truckNumberFields,truckShipment,combinedShipment} from './delivery.js';
 import {columns,importLines,allocationTemplate,importAllocations} from './csv.js';
 const app=document.querySelector('#app'),msg=document.querySelector('#msg'),paper=document.querySelector('#paper');
-import {esc,labels,docs,documentHTML} from './documents.js';
+import {esc,labels,docs,documentHTML,printableArchive} from './documents.js';
 const defaultShipper='Store Makers Interiors LLC\nDubai, United Arab Emirates\nTRN No. 100000327500003';
 let artwork=[],printLanguage='en';
 let choices={};let previewType=1,attestationPrinting=false;
@@ -209,7 +209,7 @@ async function printDoc(n,idx,clean=false){
  });
  if(pages.some(page=>!page))throw Error('This print option is unavailable in the issued archive.');
  const numbered=n>0&&pages.every(page=>page.includes('data-manual-title='));
- const fragments=pages.map(page=>{const template=document.createElement('template');template.innerHTML=page;return template.content});
+ const fragments=pages.map(page=>{const template=document.createElement('template');template.innerHTML=archive?printableArchive(page):page;return template.content});
  let entries=[];
  if(numbered){
   const path='/'+s.id+'/print-register',history=await api(path);
