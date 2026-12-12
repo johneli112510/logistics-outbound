@@ -1,0 +1,29 @@
+header{flex-wrap:wrap;gap:14px}
+#feedback:not(:empty){padding:12px;border-left:4px solid #d09a31;background:#fff6de;position:sticky;top:0;z-index:4}
+#workspace h1{font-size:32px}
+#workspace table{font-size:14px}
+#workspace td,#workspace th{padding:10px;vertical-align:top}
+#workspace td button{padding:5px 9px}
+#workspace fieldset{border:0;padding:0;margin:0;min-width:0}
+#workspace input:disabled,#workspace select:disabled,#workspace textarea:disabled{opacity:1;color:#213e34;background:#f3f6f3}
+#workspace textarea{min-height:85px}
+#workspace .compare th{min-width:150px;position:sticky;left:0;background:#fff}
+.compare td{min-width:210px}
+.compare tr:nth-last-child(2) td,.advice{background:#e3f2eb;color:#164a39;font-weight:600}
+.advice{padding:14px;border-radius:6px;margin:15px 0}
+#workspace .warn{color:#a03913}
+#workspace a{color:#146044}
+#workspace .tab{border:none;background:transparent;padding:9px 3px;margin-right:16px;border-radius:0}
+#workspace .tab.active{border-bottom:3px solid #146044}
+#workspace .search{max-width:370px}
+#workspace .amount{font-size:22px;font-weight:bold;display:block}
+#workspace .compare input{font-weight:400}
+#workspace .history{white-space:pre-wrap;overflow-wrap:anywhere}
+#workspace .compact{margin:0}
+#workspace input[hidden]{display:none}
+#workspace .compare td:first-of-type{border-left:1px solid #dce5df}
+#workspace .compare select{font-weight:600}
+#workspace .compare td:focus-within{background:#edf6f2}
+#workspace .compare tr:first-child td{background:#f2f6f3}
+#workspace .compare th{min-width:120px}
+@media(max-width:560px){#workspace .compare th{font-size:12px;min-width:86px;padding:6px}#workspace .compare td{min-width:180px;padding:6px}}

@@ -1,3 +1,4 @@
+import {providers} from './providers.js';
 // Develop by eligioardales.app
 import {readIssued,archiveDownload} from '../public/issued-v1.js';
 import {recycle} from './recycle.js';
@@ -56,6 +57,7 @@ async function route(req,env,ctx){
 
   check(db,'The Worker is missing its DB database binding.',503);
   if(p.startsWith('/api/recycle/'))return recycle(req,env,admin);
+  if(p==='/api/providers'||p.startsWith('/api/providers/'))return providers(req,env,actor,admin,formJSON);
   if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON,event=>notify(env,ctx,event));
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
