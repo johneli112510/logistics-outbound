@@ -1,4 +1,5 @@
 // Develop by eligioardales.app
+import {truckRoster} from '../public/delivery.js';
 import {check} from './model.js';
 import {fees,total,units,inboundChanges} from '../public/quote-math.js';
 import {isoDate,displayDate} from '../public/dates.js';
@@ -28,13 +29,49 @@ function provider(b,old,admin){
  if(!admin&&old?.approved)check(false,'Only administrators can edit approved providers.',403);
  return p;
 }
+async function delivery(db,id){
+ const row=await db.prepare('SELECT revision,body FROM shipments WHERE id=?').bind(id).first();
+ check(row,'Outbound delivery unavailable.',404);
+ const s=JSON.parse(row.body);
+ check(!s.deleted,'Outbound delivery is in the Recycle Bin.',409);
+ const shipment=(s.orderNo||'Draft '+id.slice(0,8))+' · Delivery '+(s.delivery||1);
+ const trucks=truckRoster(s).map(({label,truck})=>({label,plate:truck.plate||''}));
+ return {shipment,trucks,revision:row.revision};
+}
+function covered(q,d){
+ return q.shipment===d.shipment&&q.trucks.every(t=>d.trucks.some(x=>x.label===t.label&&x.plate===t.plate));
+}
+async function deliverySummary(db,id){
+ const d=await delivery(db,id);
+ const {results}=await db.prepare("SELECT id,body FROM logistics_quotes WHERE kind='quote' AND json_extract(body,'$.outbound')=? ORDER BY updated DESC").bind(id).all();
+ const quotes=results.map(row=>{
+  const q=JSON.parse(row.body),winner=q.stage==='Approved'&&q.offers.find(o=>o.id===q.selected);
+  return {id:row.id,title:q.title,stage:q.stage,trucks:q.trucks,current:covered(q,d),
+   provider:winner?.name,ref:winner?.ref,lpo:q.lpo,estimate:winner?q.estimate:null,actual:q.actual};
+ });
+ return Response.json({...d,quotes});
+}
 async function comparison(b,old,read,db){
- const inbound=field(b.inbound,36);
+ const inbound=field(b.inbound,36),outbound=field(b.outbound,36);
+ check(!(inbound&&outbound),'Choose only one shipment direction.');
+ let trucks=[];
+ if(outbound){
+  const d=await delivery(db,outbound);
+  check(b.deliveryRevision===d.revision,'Delivery changed. Reopen the comparison and check the trucks.',409);
+  check(Array.isArray(b.truckIndexes)&&b.truckIndexes.length<=25,'Check truck selection.');
+  const indexes=new Set(b.truckIndexes);
+  trucks=d.trucks.filter((t,i)=>indexes.has(i));
+  check(trucks.length===b.truckIndexes.length&&trucks.every(t=>t.plate),'Select saved trucks with vehicle numbers or use the whole delivery.');
+  return await buildComparison(b,old,read,{inbound,outbound,shipment:d.shipment,trucks});
+ }
  let shipment='';
  if(inbound){
   const row=await db.prepare("SELECT reference FROM inbound_shipments WHERE id=? AND json_extract(body,'$.deleted') IS NULL").bind(inbound).first();
   check(row,'Inbound shipment unavailable.');shipment=row.reference;
  }
+ return buildComparison(b,old,read,{inbound,outbound,shipment,trucks});
+}
+async function buildComparison(b,old,read,link){
  check(Array.isArray(b.offers)&&b.offers.length<=10,'Use up to ten offers.');
  const offers=[];
  for(const item of b.offers){
@@ -49,7 +86,7 @@ async function comparison(b,old,read,db){
   offers.push(o);
  }
  check(!old?.offers.some(x=>x.file&&!offers.some(o=>o.id===x.id)),'Keep providers with attached evidence. Start a new comparison to exclude them.');
- return {title:field(b.title,180,true),inbound,shipment,offers,target:days(b.target),selected:field(b.selected,36),reason:field(b.reason,1200),stage:'Draft'};
+ return {title:field(b.title,180,true),...link,offers,target:days(b.target),selected:field(b.selected,36),reason:field(b.reason,1200),stage:'Draft'};
 }
 async function upload(req,bucket,id){
  const types={'application/pdf':['pdf',[37,80,68,70,45]],'image/jpeg':['jpg',[255,216,255]],'image/png':['png',[137,80,78,71,13,10,26,10]]};
@@ -67,9 +104,11 @@ export async function providers(req,env,actor,admin,json){
  const db=env.DB,method=req.method;
  const path=new URL(req.url).pathname;
  const match=path.match(/^\/api\/providers(?:\/(company|quote)(?:\/([a-f0-9-]{36})(?:\/(submit|approve|return|cost|apply|file)(?:\/([a-f0-9-]{36}))?)?)?)?$/);
- check(match,'Unknown provider route.',404);
- const [,kind,id,op,offerId]=match;
+ const out=method==='GET'&&path.match(/^\/api\/providers\/outbound\/([a-f0-9-]{36})$/);
+ check(match||out,'Unknown provider route.',404);
+ const [,kind,id,op,offerId]=match||[];
  await db.prepare('CREATE TABLE IF NOT EXISTS logistics_quotes (id TEXT PRIMARY KEY,kind TEXT,revision INTEGER,updated TEXT,body TEXT NOT NULL)').run();
+ if(out)return deliverySummary(db,out[1]);
  async function read(type,key){
   const row=await db.prepare('SELECT revision,body FROM logistics_quotes WHERE kind=? AND id=?').bind(type,key).first();
   check(row,'Record not found.',404);
@@ -93,11 +132,12 @@ export async function providers(req,env,actor,admin,json){
  check(!old||Number(req.headers.get('If-Match'))===old.revision,'Record changed. Reopen before saving.',409);
  const b=offer?{}:await json(req,true);
  const key=id||crypto.randomUUID(),now=new Date().toISOString();
- let data=old?structuredClone(old):{},note='',file;
+ let data=old?structuredClone(old):{},note='',file,deliveryRevision;
  if(kind==='company')data=provider(b,old,admin);
  else if(!op){
   check(!old||old.stage==='Draft','Only drafts can be changed.',409);
   data=await comparison(b,old,read,db);
+  if(data.outbound)deliveryRevision=b.deliveryRevision;
  }else if(offer){
   check(old.stage==='Draft','Attachments are locked.',409);
   file=await upload(req,env.POD,id);
@@ -131,6 +171,11 @@ export async function providers(req,env,actor,admin,json){
   note=field(b.note,600,op==='return');
   if(op==='return')data.stage='Draft';
   else{
+   if(data.outbound){
+    const current=await delivery(db,data.outbound);
+    check(covered(data,current),'Outbound order or truck changed. Review and save a revised draft.',409);
+    deliveryRevision=current.revision;
+   }
    const chosen=data.offers.find(o=>o.id===data.selected);
    check(chosen&&data.reason&&data.offers.every(o=>o.ref&&o.days&&o.fils>0),'Complete references, transit days, costs, selection and justification.');
    const p=await read('company',chosen.id);
@@ -144,10 +189,15 @@ export async function providers(req,env,actor,admin,json){
  data.createdBy=old?.createdBy||actor;
  data.history=[...(old?.history||[]),{actor,at:now,action:op||(old?'Updated':'Created'),note:kind==='company'?(data.approved?'Approved':'Pending'):note}];
  const body=JSON.stringify(data);
+ const guard=deliveryRevision?'EXISTS (SELECT 1 FROM shipments WHERE id=? AND revision=?)':'1';
+ const params=deliveryRevision?[data.outbound,deliveryRevision]:[];
  if(old){
-  const res=await db.prepare('UPDATE logistics_quotes SET body=?,revision=revision+1,updated=? WHERE id=? AND revision=?').bind(body,now,id,old.revision).run();
+  const res=await db.prepare('UPDATE logistics_quotes SET body=?,revision=revision+1,updated=? WHERE id=? AND revision=? AND '+guard).bind(body,now,id,old.revision,...params).run();
   if(!res.meta.changes){if(file)await env.POD.delete(file);check(false,'Record changed. Reopen it.',409)}
   if(file&&offer.file)await env.POD.delete(offer.file);
- }else await db.prepare('INSERT INTO logistics_quotes VALUES (?,?,1,?,?)').bind(key,kind,now,body).run();
+ }else{
+  const res=await db.prepare('INSERT INTO logistics_quotes (id,kind,revision,updated,body) SELECT ?,?,1,?,? WHERE '+guard).bind(key,kind,now,body,...params).run();
+  check(res.meta.changes,'Delivery changed. Reopen the comparison.',409);
+ }
  return Response.json({...data,id:key,revision:(old?.revision||0)+1});
 }

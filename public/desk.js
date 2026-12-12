@@ -74,6 +74,27 @@ function mainFirst(draw){
  return truckRoster(s).sort((a,b)=>Number(a.isSample)-Number(b.isSample))
   .map(({truck,index,label})=>draw(truck,index,label)).join('');
 }
+function providerSection(){
+ if(!s.id)return '';
+ return '<details class="panel" data-fold="providers" data-shipment="'+esc(s.id)+'"><summary>Logistics providers &amp; quotations</summary>'+
+ '<p><a href="/providers.html?outbound='+encodeURIComponent(s.id)+'" target="_blank" rel="noopener">+ New outbound comparison</a></p>'+
+ '<small>Uses the saved delivery. Save truck changes first. Reopen this section to refresh.</small><div data-awards></div></details>';
+}
+app.addEventListener('toggle',async ev=>{
+ const section=ev.target;
+ if(!section.open||section.dataset.fold!=='providers')return;
+ const panel=section.querySelector('[data-awards]');
+ panel.textContent='Loading quotations…';
+ try{
+  const response=await fetch('/api/providers/outbound/'+section.dataset.shipment);
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Could not load quotations.');
+  const amount=v=>v==null?'—':(v/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  panel.innerHTML=data.quotes.length?'<div class="scroll"><table><thead><tr><th>Request</th><th>Status</th><th>Coverage</th><th>Provider</th><th>Quotation</th><th>LPO</th><th>Estimate AED</th><th>Actual AED</th></tr></thead><tbody>'+
+   data.quotes.map(q=>'<tr><td><a href="/providers.html?quote='+encodeURIComponent(q.id)+'" target="_blank" rel="noopener">'+esc(q.title)+'</a></td><td>'+esc(q.stage)+'</td><td>'+
+   (q.current?'':'<strong>Review changed delivery</strong><br>')+(q.trucks.map(t=>esc(t.label+' · '+t.plate)).join('<br>')||'Whole delivery')+'</td><td>'+esc(q.provider||'—')+'</td><td>'+esc(q.ref||'—')+'</td><td>'+esc(q.lpo||'—')+'</td><td>'+amount(q.estimate)+'</td><td>'+amount(q.actual)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No quotations linked to this delivery.</p>';
+ }catch(err){panel.textContent=err.message}
+},true);
 function fleetStatus(){
  const roster=truckRoster(s);
  if(!roster.length)return '';
@@ -167,7 +188,7 @@ function render(){if(!s){past=null;return home()}
   for(const key of truckNumberFields)if(!t[key])t[key]=nextTruckNumber(s,key,i);
   if(s.trucks.length===1&&!t.pieces&&t.pieces===undefined)t.pieces=s.pieces||'';
  });
-const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All shipments')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
+const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All shipments')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+providerSection()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
 function lockedView(){
  const controls=btn('next','Create / open next delivery')+(s.stage==='Issued'?btn('send','Dispatch delivery'):'');
  const view=s.stage==='Issued'?'<section class="panel"><h2>Issued documents</h2>'+btn('print','Packing list',1)+btn('print','Commercial invoice',2)+'</section>':tracking();

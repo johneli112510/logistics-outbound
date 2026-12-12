@@ -27,3 +27,6 @@ header{flex-wrap:wrap;gap:14px}
 #workspace .compare tr:first-child td{background:#f2f6f3}
 #workspace .compare th{min-width:120px}
 @media(max-width:560px){#workspace .compare th{font-size:12px;min-width:86px;padding:6px}#workspace .compare td{min-width:180px;padding:6px}}
+#truck-scope .scope-options{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+#truck-scope label{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid #b8cdc3;border-radius:6px}
+#truck-scope input{width:auto;accent-color:#146044}
