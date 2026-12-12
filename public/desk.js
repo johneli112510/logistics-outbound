@@ -307,7 +307,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
  if(a==='save'||a==='dispatch'||a==='issue'){
   if(a!=='save')checkDocument(a==='dispatch');
   await saveDraft();render();
-  if(a!=='save'&&confirm(a==='issue'?'Issue and freeze both documents before dispatch?':'Dispatch this delivery and freeze its documents?')){const indexes=combined?selectedIndexes():[];s=await api('/'+s.id+'/'+a,'POST',indexes.length>1?{group:indexes}:undefined)}
+  if(a!=='save'&&confirm(a==='issue'?'Issue and freeze both documents before dispatch?':'Dispatch this delivery and freeze its documents?')){const indexes=combined?selectedIndexes():[];s=await api('/'+s.id+'/'+a,'POST',indexes.length>1?{group:indexes}:{})}
   notice(s.stage==='Draft'?'Draft saved.':s.stage==='Issued'?'Documents issued.':'Delivery dispatched.')
  }
  if(a==='send'&&confirm('Dispatch this issued delivery?')){validateDates(app);s=await api('/'+s.id+'/dispatch','POST',{dispatch:s.dispatch,trucks:s.trucks.map(({driver,phone,type})=>({driver,phone,type}))});dirty=false}

@@ -23,7 +23,16 @@ async function identity(req,env){
   if(Object.hasOwn(users,name)||password.length<8||password.length>128)return '';
   return await managedLogin(env.DB,name,password)?name:''
 }
-async function formJSON(req){const body=await req.text();check(body.length<=450000,'Shipment too large',413);try{return JSON.parse(body)}catch{check(false,'Invalid JSON')}}
+async function formJSON(req,optional=false){
+  const body=await req.text();
+  check(body.length<=450000,'Shipment too large',413);
+  // A Worker can receive a readable stream even when a POST has zero bytes.
+  if(optional&&!body.trim())return {};
+  let value;
+  try{value=JSON.parse(body)}catch{check(false,'Invalid JSON')}
+  if(optional)check(value&&typeof value==='object'&&!Array.isArray(value),'Expected a JSON object for this action');
+  return value;
+}
 async function route(req,env,ctx){
   const actor=await identity(req,env);
   if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
@@ -81,14 +90,15 @@ async function route(req,env,ctx){
   }
   if(s.stage==='Draft'&&method==='POST'&&['issue','dispatch'].includes(op))draft(s,s);
   let pending=null;const oldSnapshot=s.snapshot;
-  const group=s.stage==='Draft'&&['issue','dispatch'].includes(op)&&method==='POST'&&req.body?(await formJSON(req)).group:undefined;
+  const action=method==='POST'&&['issue','dispatch'].includes(op)?await formJSON(req,true):{};
+  const group=s.stage==='Draft'?action.group:undefined;
   if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req))}
   else if(op==='issue'&&method==='POST'){
     check(s.stage==='Draft','Delivery already issued',409);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now,group);s.stage='Issued';s.events.push({at:now,actor,status:'Documents issued',note:s.invoiceNo+' / '+s.packingNo})
   }
   else if(op==='dispatch'&&method==='POST'){
-    if(s.stage==='Issued'&&req.body){
-      const ops=await formJSON(req);
+    if(s.stage==='Issued'&&Object.keys(action).length){
+      const ops=action;
       check(Array.isArray(ops.trucks)&&ops.trucks.length===s.trucks.length,'Truck list has changed');
       const changed=draft({...s,dispatch:ops.dispatch,trucks:s.trucks.map((t,i)=>({...t,driver:ops.trucks[i].driver,phone:ops.trucks[i].phone,type:ops.trucks[i].type}))},s);
       s.dispatch=changed.dispatch;
