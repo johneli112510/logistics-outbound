@@ -1,11 +1,12 @@
 // Develop by eligioardales.app
+import {recycle} from './recycle.js';
 import {managedLogin,staffAccounts} from './staff.js';
 import {notify} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
 import {artwork} from './artwork.js';
-import {numbers,freeNumbers,remember,catalog,edited,insert,nextDelivery,archive} from './orders.js';
+import {numbers,freeNumbers,catalog,edited,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
 const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
@@ -28,9 +29,9 @@ async function route(req,env,ctx){
   if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
   const url=new URL(req.url),p=url.pathname,method=req.method;
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
+  const admin=actor===env.STAFF_ADMIN&&Object.hasOwn(JSON.parse(env.STAFF_USERS),actor);
   if(p==='/admin'||p==='/admin.html'||p==='/admin.js'||p==='/api/staff-accounts'){
-    const legacy=JSON.parse(env.STAFF_USERS);
-    check(actor===env.STAFF_ADMIN&&Object.hasOwn(legacy,actor),'Staff administrator access required',403);
+    check(admin,'Staff administrator access required',403);
     if(p==='/api/staff-accounts')return staffAccounts(req,env,formJSON);
   }
   if(method==='GET'&&p.startsWith('/pdf-resources/'))return pdfResource(req,env.ASSETS,p.slice('/pdf-resources/'.length));
@@ -41,6 +42,7 @@ async function route(req,env,ctx){
   if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
 
   check(db,'The Worker is missing its DB database binding.',503);
+  if(p.startsWith('/api/recycle/'))return recycle(req,env,admin);
   if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON,event=>notify(env,ctx,event));
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
@@ -71,10 +73,10 @@ async function route(req,env,ctx){
   if(!op&&method==='GET')return json({...s,revision:row.revision});
   check(Number(req.headers.get('If-Match'))===row.revision,'Another change was saved. Reload this shipment.',409);
   if(!op&&method==='DELETE'){
-    const record={deleted:true,choices:remember(s,s.choices)};
+    const record={...s,deleted:{actor,at:now,orderKey:row.order_no}};
     const result=await db.prepare('UPDATE shipments SET order_no=?,body=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=?)')
       .bind('@delivery/deleted/'+s.id,JSON.stringify(record),now,s.id,row.revision,'@delivery/'+s.id).run();
-    check(result.meta.changes,'Reload the document. If it has a later delivery, delete that delivery first.',409);
+    check(result.meta.changes,'Reload the document. If it has a later delivery, move that delivery to the Recycle Bin first.',409);
     return json({deleted:true});
   }
   if(s.stage==='Draft'&&method==='POST'&&['issue','dispatch'].includes(op))draft(s,s);

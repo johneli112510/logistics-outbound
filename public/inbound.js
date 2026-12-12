@@ -49,7 +49,7 @@ function create(){
 function detail(s){
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Delete shipment')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
  (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
  (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(h.date),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
 }
@@ -61,7 +61,7 @@ app.addEventListener('input',e=>{
 app.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.id)run(async()=>detail(await request('/'+b.dataset.id)));
- if(b.dataset.action==='delete'&&confirm('Delete '+shipment.reference+' from Inbound shipments?'))run(async()=>{await request('/'+shipment.id,{},'DELETE');await list();feedback.textContent='Shipment deleted.'});
+ if(b.dataset.action==='delete'&&confirm('Move '+shipment.reference+' to the Recycle Bin? Only saved changes can be restored.'))run(async()=>{await request('/'+shipment.id,{},'DELETE');await list();feedback.textContent='Shipment moved to the Recycle Bin.'});
  if(b.dataset.action==='list')run(list);
  if(b.dataset.action==='new')create();
  if(b.dataset.action==='add')app.querySelector('#lines').insertAdjacentHTML('beforeend',line());

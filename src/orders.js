@@ -12,7 +12,7 @@ export function numbers(s){
 }
 // Checked inside the INSERT/UPDATE itself so concurrent requests cannot claim the same reference.
 export const freeNumbers=`NOT EXISTS (SELECT 1 FROM shipments
-  WHERE id<>? AND (
+  WHERE id<>? AND json_extract(body,'$.deleted') IS NULL AND (
   coalesce(nullif(json_extract(body,'$.invoiceNo'),''),'CI-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE OR
   coalesce(nullif(json_extract(body,'$.packingNo'),''),'PL-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE))`;
 export function remember(s,prior={}){

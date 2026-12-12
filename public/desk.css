@@ -38,3 +38,11 @@ fieldset{border:1px solid #b9c9bf;border-radius:5px;margin:14px 0;padding:12px}l
 .truck-summary .subtotal,.truck-summary .leftover{font-weight:700;border-left:1px solid #dce4dd}
 .truck-summary .over{color:#a32020;background:#fff1ed}
 .truck-summary tbody tr:hover>*{background:#fff8de}
+
+.bin-tabs,.bin-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bin-tabs a{color:#183c34;padding:8px 18px;border-radius:7px;font-weight:600;text-decoration:none}
+.bin-tabs a[aria-current]{color:white;background:#183c34}
+.bin-actions .purge{color:#98271f;border-color:#d9a7a2}
+.bin-actions .purge:hover{background:#fff0ef}
+.bin-actions button{white-space:nowrap}
+@media(max-width:800px){header{flex-wrap:wrap;gap:10px 18px}}
