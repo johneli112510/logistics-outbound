@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in · Logistics Desk</title><link rel="stylesheet" href="/login.css">
+</head><body>
+<main>
+<section class="brand">
+<svg viewBox="0 0 42 42" width="42" height="42" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
+<path d="M21 2 39 12 21 22 3 12Z M3 12v18l18 10 18-10V12M21 22v18M12 7l18 10v7"/>
+</svg>
+<div><h1>Logistics Desk</h1><p>Inbound &amp; outbound operations</p></div>
+</section>
+<section class="card">
+<h2>Staff login</h2>
+<form method="post" action="/api/login">
+<label for="username">Username</label>
+<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+<label for="password">Password</label>
+<div class="password"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="reveal" aria-label="Show password">Show</button></div>
+<p role="alert" id="error"></p>
+<button class="submit" type="submit">Log in</button>
+</form>
+<p class="help">For account access or a password reset, contact your administrator.</p>
+</section>
+<footer>Develop by eligioardales.app</footer>
+</main>
+<script src="/login.js" defer></script>
+</body></html>

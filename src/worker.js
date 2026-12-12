@@ -1,6 +1,7 @@
 // Develop by eligioardales.app
 import {recycle} from './recycle.js';
-import {managedLogin,staffAccounts} from './staff.js';
+import {login,logout,currentSession} from './session.js';
+import {staffAccounts} from './staff.js';
 import {notify} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
@@ -9,20 +10,6 @@ import {artwork} from './artwork.js';
 import {numbers,freeNumbers,catalog,edited,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
-const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
-async function identity(req,env){
-  if(!env.STAFF_USERS)throw Object.assign(new Error('Configure the STAFF_USERS secret first'),{status:503});
-  const users=JSON.parse(env.STAFF_USERS);
-  const header=req.headers.get('Authorization')||'';
-  if(!header.startsWith('Basic '))return '';
-  let pair;try{pair=atob(header.slice(6))}catch{return ''}
-  const i=pair.indexOf(':'),name=pair.slice(0,i),password=pair.slice(i+1),known=Object.hasOwn(users,name)&&typeof users[name]==='string'&&users[name].length>=8;
-  const [a,b]=await Promise.all([digest(password),digest(known?users[name]:'unconfigured account')]);
-  let diff=0;for(let j=0;j<a.length;j++)diff|=a[j]^b[j];if(i<=0)return '';
-  if(known&&!diff)return name;
-  if(Object.hasOwn(users,name)||password.length<8||password.length>128)return '';
-  return await managedLogin(env.DB,name,password)?name:''
-}
 async function formJSON(req,optional=false){
   const body=await req.text();
   check(body.length<=450000,'Shipment too large',413);
@@ -34,11 +21,27 @@ async function formJSON(req,optional=false){
   return value;
 }
 async function route(req,env,ctx){
-  const actor=await identity(req,env);
-  if(!actor)return new Response('Staff sign-in required',{status:401,headers:{'WWW-Authenticate':'Basic realm="Logistics staff", charset="UTF-8"'}});
   const url=new URL(req.url),p=url.pathname,method=req.method;
   if(method!=='GET'&&method!=='HEAD')check(req.headers.get('Origin')===url.origin&&req.headers.get('X-Logistics-Request')==='1','Invalid request origin',403);
-  const admin=actor===env.STAFF_ADMIN&&Object.hasOwn(JSON.parse(env.STAFF_USERS),actor);
+  if(p==='/api/login'&&method==='POST')return login(req,env,formJSON);
+  if(p==='/api/logout'&&method==='POST')return logout(req,env);
+  if(method==='GET'&&['/login.css','/login.js'].includes(p))return env.ASSETS.fetch(req);
+  const session=await currentSession(req,env);
+  if(p==='/login'||p==='/login.html'){
+    if(session)return Response.redirect(url.origin+'/',303);
+    if(p==='/login.html')return Response.redirect(url.origin+'/login',303);
+    return env.ASSETS.fetch(req);
+  }
+  if(!session){
+    if(method==='GET'&&(!p.startsWith('/api/')&&!p.startsWith('/pdf-resources/'))){
+      const target=new URL('/login',url.origin);
+      if(p!=='/')target.searchParams.set('next',p+url.search);
+      return Response.redirect(target.href,303);
+    }
+    return json({error:'Please log in to Logistics Desk.'},401);
+  }
+  if(p==='/api/session'&&method==='GET')return json({...session,remaining:session.expires-Date.now()});
+  const {name:actor,admin}=session;
   if(p==='/admin'||p==='/admin.html'||p==='/admin.js'||p==='/api/staff-accounts'){
     check(admin,'Staff administrator access required',403);
     if(p==='/api/staff-accounts')return staffAccounts(req,env,formJSON);

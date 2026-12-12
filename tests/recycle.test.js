@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/worker.js';
+import worker from './signed-client.js';
 import {fixture} from './fixture.js';
 const order={orderNo:'770-TEST',customer:'Shop',project:'Project',kind:'Export',currency:'AED',lines:[{qty:2,ref:'2.1',description:'Display',price:10,uom:'set'}],trucks:[{plate:'A1',loads:[{line:0,qty:1,pallet:'ME-01'}]}]};
 const inbound={reference:'IN-32',po:'PO32',warehouse:'Dubai',supplier:'Tools',lines:[{item:'A',description:'Item',expected:3,uom:'pcs'}]};

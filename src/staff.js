@@ -18,7 +18,7 @@ export async function managedLogin(db,name,password){
  const actual=await hash(password,Uint8Array.from(atob(row.salt),c=>c.charCodeAt(0)));
  let diff=0;
  for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^row.hash.charCodeAt(i);
- return diff===0;
+ return diff===0?row.hash:null;
 }
 export async function staffAccounts(req,env,read){
  const db=env.DB;
@@ -44,6 +44,9 @@ export async function staffAccounts(req,env,read){
   check(action==='enable'||action==='disable','Invalid action');
   const result=await db.prepare('UPDATE staff_accounts SET enabled=? WHERE username=?').bind(action==='enable'?1:0,name).run();
   check(result.meta.changes,'Account missing',404);
+ }
+ if(action==='disable'||action==='reset'){
+  await db.prepare('DELETE FROM desk_sessions WHERE username=?').bind(name).run();
  }
  return Response.json({saved:true});
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/worker.js';
+import worker from './signed-client.js';
 import {fixture} from './fixture.js';
 import {amountWords} from '../public/delivery.js';
 import {companyForm} from '../public/forms.js';

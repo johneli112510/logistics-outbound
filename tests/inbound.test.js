@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/worker.js';
+import worker from './signed-client.js';
 import {fixture} from './fixture.js';
 test('inbound planning, duplicate references, partial receiving, conflicts and completion',async()=>{
  const env=fixture(),base='https://test.local';

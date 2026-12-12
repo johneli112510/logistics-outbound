@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../src/worker.js';
+import worker from './signed-client.js';
 import {importLines} from '../public/csv.js';
 import {fixture} from './fixture.js';
 const base='https://local.test', path='/api/shipments',auth='Basic '+btoa('tester:local-test-only-password-123');
@@ -12,7 +12,7 @@ test('CSV accepts quoted commas, protects leading zeroes and rejects broken rows
 test('authenticated order, conflicts, allocations, dispatch, proof and closure',async()=>{
  const env=fixture();
  async function call(url,method='GET',body,rev,overrides={}){const headers={Authorization:auth,Origin:base,'X-Logistics-Request':'1',...overrides};if(rev)headers['If-Match']=String(rev);return worker.fetch(new Request(base+url,{method,headers,body:body instanceof FormData?body:JSON.stringify(body)}),env)}
- assert.equal((await call('/', 'GET',undefined,0,{Authorization:''})).status,401);
+ assert.equal((await call('/', 'GET',undefined,0,{Authorization:''})).status,303);
  const order={orderNo:'T-1',project:'Pilot',customer:'Example',kind:'Export',currency:'AED',dispatch:'2026-12-09',destination:'Test',lines:[{ref:'01',description:'counter',uom:'pcs',qty:10,price:25}],trucks:[{plate:'A',driver:'First',loads:[{line:0,qty:6}]},{plate:'B',driver:'Second',loads:[{line:0,qty:3}]}]};
  assert.equal((await call(path,'POST',order,0,{Origin:'https://other.test'})).status,403);
  const created=await call(path,'POST',order);assert.equal(created.status,201);const s=await created.json(),url=path+'/'+s.id;

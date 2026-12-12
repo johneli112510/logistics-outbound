@@ -54,3 +54,11 @@ fieldset{border:1px solid #b9c9bf;border-radius:5px;margin:14px 0;padding:12px}l
 .uae-date .calendar:focus-within{outline:2px solid #dca849;border-radius:4px}
 .uae-date input[data-calendar]{position:absolute;inset:0;opacity:0;min-width:0;width:100%;height:100%;padding:0;cursor:pointer}
 .uae-date input[data-calendar]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+
+header{flex-wrap:wrap}header a{color:#fff}
+.staff-session{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.staff-session #signed-in{color:#e4f5ee;font-weight:600;overflow-wrap:anywhere}
+.staff-session #logout{color:white;border:1px solid #abc9bc;background:transparent;padding:6px 14px}
+.staff-session #logout:hover{color:#183c34;background:white}
+.staff-session [role=alert]:empty{display:none}
+.staff-session [role=alert]{color:#ffe6bc}

@@ -266,6 +266,10 @@ app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.ta
  return
 }const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.dataset.uaeDate!==undefined?(isoDate(e.target.value)??e.target.value):e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount','plate','dispatch','price','netAmount','currency'].includes(key))summary.innerHTML=balance()});
 enableCalendars(window);
+window.addEventListener('desk-before-logout',e=>{
+ if(dirty&&!confirm('Log out and discard unsaved shipment changes?'))e.preventDefault();
+});
+window.addEventListener('desk-signed-out',()=>{dirty=false});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 app.addEventListener('change',async e=>{if(e.target.hasAttribute('data-allocation-csv')){
  const input=e.target,file=input.files[0];if(!file)return;

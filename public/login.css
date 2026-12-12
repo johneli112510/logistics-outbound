@@ -1,0 +1,21 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:28px 16px;background:linear-gradient(155deg,#e7f0ec,#f5f7f4 62%);color:#183c34;font:16px/1.5 "Segoe UI",Arial,sans-serif}
+main{width:min(100%,424px)}
+.brand{display:flex;align-items:center;gap:15px;justify-content:center;margin-bottom:28px}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.2;letter-spacing:-.8px}
+.brand p,.help,footer{font-size:14px;color:#516b63}
+.card{background:white;border:1px solid #d2e1da;border-radius:16px;box-shadow:0 18px 55px #183c3410;padding:clamp(22px,6vw,36px)}
+h2{font-size:23px;letter-spacing:-.45px;margin-bottom:20px}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 5px}
+input,button{font:inherit;border-radius:7px}
+input{background:#fff;color:#183c34;width:100%;border:1px solid #a0b8af;padding:11px 12px}
+.password{position:relative}
+#password{padding-right:70px}
+button{border:0;cursor:pointer;font-weight:600}
+#reveal{position:absolute;right:6px;top:6px;bottom:6px;color:#165849;background:transparent;padding:0 10px;font-size:14px}
+.submit{background:#183c34;color:white;width:100%;padding:12px;margin-top:24px}
+.submit:hover{background:#206053}button:disabled{opacity:.65}
+:focus-visible{outline:3px solid #d19a38;outline-offset:2px}
+#error:not(:empty){margin-top:14px;color:#a3291c;font-size:14px}
+.help{margin-top:22px;border-top:1px solid #e1ebe6;padding-top:17px}
+footer{text-align:center;margin-top:22px;font-size:13px}
