@@ -2,11 +2,12 @@
 import {shipmentGroups,totals} from './tracker-fields.js';
 import {esc} from './documents.js';
 const app=document.querySelector('#inbound'),feedback=document.querySelector('#feedback');
-let shipment=null;
+let shipment=null,signedInUser='';
 async function request(path='',body,method=body?'POST':'GET'){
  const headers={'X-Logistics-Request':'1'};
  if(body){headers['Content-Type']='application/json';if(shipment)headers['If-Match']=String(shipment.revision)}
  const response=await fetch('/api/inbound'+path,{method,headers,body:body?JSON.stringify(body):undefined});
+ if(!path&&method==='GET'&&response.ok)signedInUser=decodeURIComponent(response.headers.get('X-Logistics-User')||'');
  const data=await response.json();
  if(!response.ok)throw Error(data.error||'Request failed');
  return data;
@@ -23,7 +24,7 @@ const row=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 async function list(){
  const shipments=await request();shipment=null;
  app.innerHTML='<div class="bar"><h1>Inbound shipments</h1>'+button('new','New inbound shipment')+'</div>'+
- (shipments.length?table(['Inbound reference','Supplier','Purchase order','Project','AWB / Delivery order','Expected arrival','Status'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','project','awb','eta','stage'].map(k=>esc(s[k]))]))):'<p>No inbound shipments yet.</p>');
+ (shipments.length?table(['Inbound reference','Supplier','Purchase order','Project','AWB / Delivery order','Expected arrival','Status','Created by'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','project','awb','eta','stage'].map(k=>esc(s[k])),esc(s.createdBy||'Not recorded')]))):'<p>No inbound shipments yet.</p>');
 }
 function line(){
  return '<div class="grid inbound-line">'+field('item','Item / BOQ reference')+field('description','Description')+field('uom','Unit')+field('expected','Expected quantity','number')+button('remove','Remove line')+'</div>';
@@ -43,12 +44,12 @@ function readDetails(data){
 }
 function create(){
  shipment=null;
- app.innerHTML=button('list','← Inbound shipments')+'<h1>New inbound shipment</h1><form id="plan"><section class="panel grid">'+field('reference','Inbound reference')+field('supplier','Supplier')+field('po','Purchase order')+field('warehouse','Receiving location')+field('eta','Expected arrival','date',false)+'</section>'+shipmentDetails()+'<section class="panel"><h2>Expected items</h2><div id="lines">'+line()+'</div>'+button('add','Add item')+'</section><button class="primary">Save expected shipment</button></form>';
+ app.innerHTML=button('list','← Inbound shipments')+'<h1>New inbound shipment</h1><p>Created by: <strong>'+esc(signedInUser)+'</strong></p><form id="plan"><section class="panel grid">'+field('reference','Inbound reference')+field('supplier','Supplier')+field('po','Purchase order')+field('warehouse','Receiving location')+field('eta','Expected arrival','date',false)+'</section>'+shipmentDetails()+'<section class="panel"><h2>Expected items</h2><div id="lines">'+line()+'</div>'+button('add','Add item')+'</section><button class="primary">Save expected shipment</button></form>';
 }
 function detail(s){
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Delete shipment')+'</div><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Delete shipment')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
  (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
  (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(h.date),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
 }

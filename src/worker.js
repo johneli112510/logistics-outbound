@@ -44,11 +44,11 @@ async function route(req,env,ctx){
   if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON,event=>notify(env,ctx,event));
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
   if(p==='/api/shipments'&&method==='GET'){
-    const rows=await db.prepare("SELECT id,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();return json(rows.results)
+    const rows=await db.prepare("SELECT id,json_extract(body,'$.createdBy') AS createdBy,json_extract(body,'$.orderNo') AS orderNo,coalesce(json_extract(body,'$.delivery'),1) AS delivery,json_extract(body,'$.dispatch') AS dispatch,json_extract(body,'$.invoiceNo') AS invoiceNo,revision,updated,json_extract(body,'$.project') AS project,json_extract(body,'$.stage') AS stage FROM shipments WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();return Response.json(rows.results,{headers:{'X-Logistics-User':encodeURIComponent(actor)}})
   }
   const now=new Date().toISOString();
   if(p==='/api/shipments'&&method==='POST'){
-    const body={...draft(await formJSON(req),null,true),id:crypto.randomUUID(),stage:'Draft',events:[]};
+    const body={...draft(await formJSON(req),null,true),createdBy:actor,id:crypto.randomUUID(),stage:'Draft',events:[]};
     check(!body.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
     body.delivery=1;check(await insert(db,body,body.orderNo||'@delivery/draft/'+body.id,now),'Order, invoice or packing list number already exists',409);
     return json({...body,revision:1},201)
@@ -66,7 +66,7 @@ async function route(req,env,ctx){
     const file=await env.POD.get(s.snapshot);check(file,'Issued copy unavailable',503);
     return new Response(file.body,{headers:{'Content-Type':'application/json'}})
   }
-  if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now));
+  if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now,actor));
   if(method==='GET'&&op==='pod'){const pod=s.trucks[idx]?.pod;check(pod,'Proof missing',404);const f=await env.POD.get(pod.key);check(f,'Proof missing',404);return new Response(f.body,{headers:{'Content-Type':pod.type,'Content-Disposition':'attachment; filename="delivery-proof.'+pod.ext+'"'}})}
   if(!op&&method==='GET')return json({...s,revision:row.revision});
   check(Number(req.headers.get('If-Match'))===row.revision,'Another change was saved. Reload this shipment.',409);

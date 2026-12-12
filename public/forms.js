@@ -55,6 +55,13 @@ function details(s,invoice,groups){
  return {items,count,packages:hasPackages(s.trucks),summary:packageSummary(s.trucks,s.printArabic),net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
   title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
 }
+// Keep the creator outside the editable title group so reprints preserve attribution.
+function creatorLine(s,rtl,x,y){
+ if(!s.createdBy)return '';
+ const value=(rtl?'أنشأه: ':'Created by: ')+s.createdBy;
+ const size=Math.min(8,8*455/measure(value,8,false));
+ return text(rtl?width-x:x,y,value,size,false,rtl?'end':'start');
+}
 function heading(s,d,invoice,continued){
  const money=n=>formatMoney(n,s.currency);
  let html='';
@@ -195,7 +202,7 @@ export function companyForm(s,invoice,lang='en'){
  const centers=[x+full/4,x+3*full/4].map(center=>rtl?width-center:center);
  const marks=printMarks(s,centers,47+.92*(y+16));
  finish();
- return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g>'+(i===pages.length-1?marks:'')+'</svg>').join('')
+ return pages.map((p,i)=>'<svg class="company-sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="210mm" height="297mm" viewBox="0 0 '+width+' '+height+'" font-family="Arial, sans-serif">'+background(s)+'<g transform="translate(0 47) scale(1 .92)">'+((rtl?mirror:body=>body)(p.body.replace('@@PAGE@@',text(460,p.pageY,'Page '+(i+1)+'/'+pages.length,10,true))))+creatorLine(s,rtl,71,70)+(s.stage==='Draft'?text(71,55,'DRAFT PREVIEW',12,true):'')+'</g>'+(i===pages.length-1?marks:'')+'</svg>').join('')
 }
 export function receipt(s,lang='en'){
  if(s.consolidated)return receiptForTruck(s,lang,null);
@@ -225,7 +232,7 @@ function receiptForTruck(s,lang,truck){
  const hasArtwork=imageFor(s,'stampImage')||imageFor(s,'signatureImage');
  const reserved=hasArtwork?markHeight/.9+8:0;
  const headerScale=Math.min(1,(288-reserved)/(y+3));
- body=letterhead+'<g transform="translate(0 76) scale(1 '+headerScale+')">'+body+'</g>';
+ body=letterhead+creatorLine(s,rtl,55,70)+'<g transform="translate(0 76) scale(1 '+headerScale+')">'+body+'</g>';
  const markTop=76+(y+3)*headerScale+4;
  const marks=printMarks(s,rtl?[414,181]:[181,414],55+.9*markTop);
  const handoverTop=84+(y+3)*headerScale+reserved;

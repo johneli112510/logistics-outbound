@@ -39,11 +39,11 @@ export async function inbound(req,db,actor,formJSON,notify){
  await db.prepare('CREATE TABLE IF NOT EXISTS inbound_shipments (id TEXT PRIMARY KEY, reference TEXT COLLATE NOCASE NOT NULL UNIQUE, revision INTEGER NOT NULL, body TEXT NOT NULL, updated TEXT NOT NULL)').run();
  const now=new Date().toISOString(),id=match[1];
  if(!id&&req.method==='GET'){
-  const {results}=await db.prepare("SELECT id,reference,json_extract(body,'$.supplier') supplier,json_extract(body,'$.po') po,json_extract(body,'$.stage') stage,json_extract(body,'$.eta') eta,json_extract(body,'$.details.project') project,json_extract(body,'$.details.awb') awb FROM inbound_shipments WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();
-  return Response.json(results);
+  const {results}=await db.prepare("SELECT id,reference,json_extract(body,'$.createdBy') createdBy,json_extract(body,'$.supplier') supplier,json_extract(body,'$.po') po,json_extract(body,'$.stage') stage,json_extract(body,'$.eta') eta,json_extract(body,'$.details.project') project,json_extract(body,'$.details.awb') awb FROM inbound_shipments WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();
+  return Response.json(results,{headers:{'X-Logistics-User':encodeURIComponent(actor)}});
  }
  if(!id&&req.method==='POST'){
-  const s=plan(await formJSON(req)),key=crypto.randomUUID();
+  const s={...plan(await formJSON(req)),createdBy:actor},key=crypto.randomUUID();
   const saved=await db.prepare('INSERT INTO inbound_shipments VALUES(?,?,1,?,?) ON CONFLICT(reference) DO NOTHING').bind(key,s.reference,JSON.stringify(s),now).run();
   check(saved.meta.changes,'Inbound reference already exists',409);
   return Response.json({...s,id:key,revision:1},{status:201});

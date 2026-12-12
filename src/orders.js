@@ -65,12 +65,12 @@ export async function insert(db,s,key,now){
     .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,s.parentId||null,s.parentId||null).run();
   return result.meta.changes===1
 }
-export async function nextDelivery(db,s,now){
+export async function nextDelivery(db,s,now,actor){
   check(s.stage!=='Draft','Issue or dispatch this delivery before creating its successor',409);
   const key='@delivery/'+s.id;
   const find=()=>db.prepare('SELECT body,revision FROM shipments WHERE order_no=?').bind(key).first();
   const previous=await find();if(previous)return {...JSON.parse(previous.body),revision:previous.revision};
-  const next={...s,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
+  const next={...s,createdBy:actor,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
   next.numberBase=sequenceBase(s);
   next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,false).split('.').at(-1))-1]));
   next.sampleStartBase=s.sampleNumberBase||'';
