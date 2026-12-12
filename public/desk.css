@@ -22,3 +22,19 @@ fieldset{border:1px solid #b9c9bf;border-radius:5px;margin:14px 0;padding:12px}l
 .saved-menu[open]{z-index:5}
 .saved-options{position:absolute;inset-inline-end:0;top:100%;width:min(20rem,75vw);max-height:15rem;overflow:auto;background:white;border:1px solid #adc2b5;border-radius:.3rem;box-shadow:0 .25rem .7rem #0002}
 .saved-options button{display:block;width:100%;text-align:start;white-space:pre-wrap;margin:0;border:0;border-radius:0}
+
+.truck-summary{margin-top:12px;max-height:65vh;border:1px solid #dce4dd;border-radius:8px}
+.truck-summary table{font-size:14px;font-variant-numeric:tabular-nums;border-collapse:separate;border-spacing:0}
+.truck-summary :is(th,td){text-align:center;vertical-align:middle;white-space:nowrap;padding:9px 12px;background:white}
+.truck-summary thead{position:sticky;top:0;z-index:3}
+.truck-summary thead th{background:#f2f5f4}
+.truck-summary tr:first-child>th:first-child,.truck-summary tbody th{position:sticky;left:0;z-index:1;text-align:left;box-shadow:1px 0 #dce4dd}
+.truck-summary tbody td:nth-child(2),.truck-summary thead tr:first-child th:nth-child(2){min-width:190px;max-width:400px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.truck-summary small{display:block;font-weight:400;font-size:12px}
+.truck-summary .past{background:#f4f7fb;color:#324e6a}
+.truck-summary .now{background:#eff9f4;color:#12583f}
+.truck-summary thead tr:first-child .past{background:#dce8f5}
+.truck-summary thead tr:first-child .now{background:#c9ebdc}
+.truck-summary .subtotal,.truck-summary .leftover{font-weight:700;border-left:1px solid #dce4dd}
+.truck-summary .over{color:#a32020;background:#fff1ed}
+.truck-summary tbody tr:hover>*{background:#fff8de}

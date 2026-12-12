@@ -1,9 +1,10 @@
 // Develop by eligioardales.app
-import {fixed,currencyCodes} from './currency.js';
+import {orderSummary} from './order-summary.js';
+import {currencyCodes} from './currency.js';
 import {unitPrice,missingFields} from './draft-fields.js';
 import {shippingChoices,itemChoices} from './saved-fields.js';
 import {companyForm,receipt} from './forms.js';
-import {alignSampleNumbers,sampleDelivery,nextTruckNumber,truckNumberFields,allocated,partProgress,partValue,truckShipment,combinedShipment} from './delivery.js';
+import {alignSampleNumbers,sampleDelivery,nextTruckNumber,truckNumberFields,truckShipment,combinedShipment} from './delivery.js';
 import {columns,importLines,allocationTemplate,importAllocations} from './csv.js';
 const app=document.querySelector('#app'),msg=document.querySelector('#msg'),paper=document.querySelector('#paper');
 import {esc,labels,docs,documentHTML} from './documents.js';
@@ -71,18 +72,32 @@ function truck(t,i){
  }).join('');
  return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
-function partBalance(l,i){
- const p=partProgress(s,i),prior=l.priorParts||0,points=(l.priorPoints||0)+p.points;
- l={...l,price:unitPrice(l.price)};
- if(!Number(l.qty)||!Number.isFinite(points)||!Number.isFinite(Number(l.price))||!Number.isFinite(Number(l.netAmount||0)))return '<tr><td colspan="6">Enter a valid percentage and price to calculate the staged balance.</td></tr>';
- const remaining=Number(l.partCount)-prior-p.count;
- const amount=partValue(l,10000,s.currency)-partValue(l,points,s.currency);
- return '<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>1 unit / '+esc(l.partCount)+' parts</td><td>'+prior+' parts</td><td>'+p.count+' parts</td><td>'+remaining+' parts · '+(points/100)+'% billed · '+esc(s.currency)+' '+fixed(amount,s.currency)+' remaining</td></tr>';
-}
+let past=null;
 function balance(){
- const packed=allocated(s);
- const table=s.lines.map((l,i)=>l.sample?'':l.partCount?partBalance(l,i):'<tr><td>'+esc(l.ref)+'</td><td>'+esc(l.description)+'</td><td>'+esc(l.orderedQty??l.qty)+'</td><td>'+esc((Number(l.orderedQty??l.qty)-Number(l.qty)).toFixed(3).replace(/\.?0+$/,'' )||'0')+'</td><td>'+esc(packed[i]/1000)+'</td><td>'+esc((Math.round(Number(l.qty)*1000)-packed[i])/1000)+'</td></tr>').join('');
- return '<div class="scroll"><table><thead><tr><th>Ref.</th><th>Item</th><th>Ordered</th><th>Earlier deliveries</th><th>This delivery</th><th>Remaining</th></tr></thead><tbody>'+table+'</tbody></table></div>'
+ if(!s.parentId){past=null;return orderSummary(s)}
+ if(past?.id!==s.parentId){
+  const state=past={id:s.parentId,records:[],message:'Loading previous trucks…'};
+  (async()=>{
+   const seen=new Set([s.id]),records=[];
+   try{
+    let id=state.id;
+    while(id){
+     if(seen.has(id))throw Error('Invalid history');
+     seen.add(id);
+     const record=await api('/'+encodeURIComponent(id));
+     if(record.id!==id||!Array.isArray(record.lines)||!Array.isArray(record.trucks))throw Error('Missing history');
+     if(state!==past||s?.parentId!==state.id)return;
+     records.unshift(record);
+     id=record.parentId;
+    }
+    state.records=records;
+    state.message='';
+   }catch{state.message='Previous trucks unavailable. Showing carried totals only. Reload shipment to retry.'}
+   const panel=document.querySelector('#draft-balance');
+   if(panel&&past===state&&s?.parentId===state.id)panel.innerHTML=balance();
+  })();
+ }
+ return orderSummary(s,past.records,past.message);
 }
 function lineEditor(l,i){
  const prefix='lines.'+i+'.';
@@ -112,13 +127,13 @@ function editor(){return choiceLists()+'<section class="panel"><h2>Delivery deta
  '<fieldset><legend>Delivery receipt</legend>'+grid(['originals'],s)+'</fieldset>'+
  '<details data-fold="shipping-ar"><summary>Arabic print fields</summary>'+grid(['consigneeAr','shipperAr','customerAr','destinationAr','termsAr','goodsAr','originAr','wordsAr'],s)+'</details></details><details class="panel" data-fold="lines"><summary>Order lines</summary>'+(s.parentId?'':'<p><a href="/sample.csv" download>Download CSV template</a></p><label>Import CSV<input type="file" id="csv" accept=".csv,text/csv"></label>'+s.lines.map((l,i)=>l.sample?'':lineEditor(l,i)).join('')+btn('line','Add order line'))+'<details data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details></details><details class="panel" data-fold="samples"><summary>Delivery samples</summary>'+s.lines.map((l,i)=>l.sample?lineEditor(l,i):'').join('')+btn('sample','Add sample')+'</details><details class="panel" data-fold="trucks"><summary>Truck allocations</summary>'+field('numberBase',s.numberBase)+'<p>Enter the base before adding trucks. Each truck number can be edited.</p>'+s.trucks.map(truck).join('')+btn('truck','Add truck')+'</details>'+artworkControls()+languageControl()+'<div class="actions">'+btn('preview','Preview packing list',1)+btn('preview','Generate invoice · Preview',2)+btn('preview','Preview delivery receipt',3)+btn('save','Save draft','',true)+(s.id?btn('issue','Issue documents')+btn('dispatch','Dispatch delivery'):'')+'</div>'}
 function tracking(){return '<section class="panel"><h2>'+esc(s.project)+'</h2><p>'+esc(s.customer)+' · '+esc(s.destination)+'</p><p>Dispatch '+esc(s.dispatch)+' · Expected arrival '+esc(s.eta||'—')+'</p><div class="actions">'+docs.map((d,i)=>btn('print',d,i)).join('')+'</div></section>'+s.trucks.map((t,i)=>'<section class="panel"><div class="bar"><h2>'+esc(t.plate)+'</h2><span class="tag">'+esc(t.status)+'</span></div><p>'+esc([t.driver,t.phone,t.type].filter(Boolean).join(' · '))+'</p>'+btn('loading','Print truck loading list',i)+(t.pod?' <a href="/api/shipments/'+s.id+'/pod/'+i+'">Download delivery proof</a>':'')+(t.status!=='Delivered'?'<form data-truck="'+i+'"><div class="grid"><label>Status<select name="status">'+options(['In transit','At border','Detained','Offloading','Delivered'],t.status)+'</select></label><label>Tracking note<input name="note" maxlength="1000"></label><label>Proof for delivery (PDF, JPEG, PNG)<input type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png"></label></div><button class="primary">Save truck update</button></form>':'')+'</section>').join('')+'<section class="panel"><h2>Shipment history</h2>'+s.events.slice().reverse().map(e=>'<p><b>'+esc(e.plate||s.orderNo)+' · '+esc(e.status)+'</b><br>'+esc(e.note)+'<br><small>'+esc(new Date(e.at).toLocaleString())+' · '+esc(e.actor)+'</small></p>').join('')+'</section>'}
-function render(){if(!s)return home();
+function render(){if(!s){past=null;return home()}
  if(s.stage==='Draft')alignSampleNumbers(s);
  if(s.stage==='Draft')s.trucks.forEach((t,i)=>{
   for(const key of truckNumberFields)if(!t[key])t[key]=nextTruckNumber(s,key,i);
   if(s.trucks.length===1&&!t.pieces&&t.pieces===undefined)t.pieces=s.pieces||'';
  });
-const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All shipments')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Delete delivery document'):'')+'</div>'+'<p>Delivery '+esc(s.delivery||1)+'</p>'+(s.stage==='Draft'?editor():lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
+const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All shipments')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Delete delivery document'):'')+'</div>'+'<p>Delivery '+esc(s.delivery||1)+'</p>'+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
 function lockedView(){
  const controls=btn('next','Create / open next delivery')+(s.stage==='Issued'?btn('send','Dispatch delivery'):'');
  const view=s.stage==='Issued'?'<section class="panel"><h2>Issued documents</h2>'+btn('print','Packing list',1)+btn('print','Commercial invoice',2)+'</section>':tracking();
@@ -218,7 +233,7 @@ app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.ta
    }
  }});
  return
-}const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount'].includes(key))summary.innerHTML=balance()});
+}const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount','plate','dispatch','price','netAmount','currency'].includes(key))summary.innerHTML=balance()});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 app.addEventListener('change',async e=>{if(e.target.hasAttribute('data-allocation-csv')){
  const input=e.target,file=input.files[0];if(!file)return;
@@ -256,7 +271,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
  }
  if(a==='back'){rows=await api('');s=null;dirty=false}
  if(a==='new'){await refreshChoices();s=fresh();dirty=false}
- if(a==='open'||a==='reload'){s=await api('/'+(a==='open'?arg:s.id));await refreshChoices();dirty=false}
+ if(a==='open'||a==='reload'){past=null;s=await api('/'+(a==='open'?arg:s.id));await refreshChoices();dirty=false}
  if(a==='save'||a==='dispatch'||a==='issue'){
   if(a!=='save')checkDocument(a==='dispatch');
   await saveDraft();render();
