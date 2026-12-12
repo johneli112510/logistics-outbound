@@ -168,6 +168,7 @@ export function companyForm(s,invoice,lang='en'){
    for(let i=0;i<rows.length;){
     ensure(rows[i].h);let end=i+1,h=rows[i].h;
     while(end<rows.length&&y+h+rows[end].h<=745){h+=rows[end].h;end++}
+    if(end===i)throw Error('Packing row exceeds a full page. Shorten the packing description or split the packing parts.');
     for(let j=i;j<end;j++){
      const merges={};
      for(const k of columns){

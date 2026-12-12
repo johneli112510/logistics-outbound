@@ -1,3 +1,4 @@
+import {operation,shipmentResponse} from './response.js';
 import {displayDate,dubaiTime,isoDate} from './dates.js';
 import {dateField,enableCalendars,validateDates} from './date-input.js';
 import {packagingTypes} from './packing.js';
@@ -53,7 +54,12 @@ function notice(t){msg.textContent=[t,lookupWarning].filter(Boolean).join(' ');m
 async function api(path,method='GET',data){
  const h={'X-Logistics-Request':'1'};if(s?.revision)h['If-Match']=String(s.revision);
  let body;if(data instanceof FormData)body=data;else if(data){h['Content-Type']='application/json';body=JSON.stringify(data)}
- const r=await fetch('/api/shipments'+path,{method,headers:h,body});if(path===''&&method==='GET'&&r.ok)signedInUser=decodeURIComponent(r.headers.get('X-Logistics-User')||'');let val;try{val=await r.json()}catch{throw Error('Could not access Logistics Desk. Check your staff sign-in.')}if(!r.ok)throw Error(val.error||'Request failed');return val
+ const action=operation(path,method);
+ let r;
+ try{r=await fetch('/api/shipments'+path,{method,headers:h,body})}
+ catch{throw Error(action+' — connection interrupted. Check the shipment status before retrying.')}
+ if(path===''&&method==='GET'&&r.ok)signedInUser=decodeURIComponent(r.headers.get('X-Logistics-User')||'');
+ return shipmentResponse(r,action)
 }
 function home(){app.innerHTML='<div class="bar"><div><h1>Outbound shipments</h1><span class="muted">Dispatch, truck tracking and delivery documents</span></div>'+btn('new','New order','',true)+'</div><section class="panel"><div class="scroll"><table><thead><tr><th>Customer order</th><th>Delivery</th><th>Date</th><th>Project</th><th>Status</th><th>Created by</th><th>Last update</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+btn('open',r.orderNo||'Untitled draft · '+r.id.slice(0,8),r.id)+'</td><td>'+esc(r.delivery||1)+'</td><td>'+esc(displayDate(r.dispatch)||'—')+'</td><td>'+esc(r.project)+'</td><td><span class="tag">'+esc(r.stage)+'</span></td><td>'+esc(r.createdBy||'Not recorded')+'</td><td>'+esc(dubaiTime(r.updated))+'</td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p class="empty">Create your first outbound shipment to start tracking deliveries.</p>':'')+'</section>'}
 const receiptKeys=['transportMode','clearingFrom','clearingTo'];
@@ -193,12 +199,21 @@ async function printDoc(n,idx,clean=false){
  if(!s.snapshot&&(n===1||n===2)){const {readyArtwork}=await import('./forms.js');await readyArtwork()}
  const indexes=idx==null?selectedIndexes():[idx];
  const slot=printLanguage==='ar'?n+1:n===3?5:n-1;
- const archive=s.snapshot&&n>0?await api('/'+s.id+'/documents'):null;
+ let archive=null,renderIssued;
+ if(s.snapshot&&n>0){
+  const response=await fetch('/api/shipments/'+s.id+'/documents?compact=1',{headers:{'X-Logistics-Request':'1'}});
+  if(response.ok&&response.headers.get('content-type')?.startsWith('application/octet-stream')){
+   const module=await import('./issued-v1.js');
+   archive=module.readIssued(await response.arrayBuffer());
+   renderIssued=module.issuedSheet;
+  }else archive=await shipmentResponse(response,'Load issued documents');
+ }
  const legacy=Array.isArray(archive)&&s.trucks.length>1;
  if(legacy&&indexes.length!==s.trucks.length)throw Error('This older delivery has one combined document. Select every truck to reprint the issued original.');
  if(legacy&&!confirm('Print the original combined document for all trucks?'))return;
  const combine=combined&&indexes.length>1;
  const pages=(legacy||combine?[0]:indexes).map(i=>{
+  if(renderIssued)return renderIssued(archive,combine?indexes:[i],slot);
   if(combine&&!legacy){
     if(archive){
       const offset=archive.groups?.[indexes.join(',')];

@@ -1,4 +1,5 @@
 // Develop by eligioardales.app
+import {readIssued,archiveDownload} from '../public/issued-v1.js';
 import {recycle} from './recycle.js';
 import {login,logout,currentSession} from './session.js';
 import {staffAccounts} from './staff.js';
@@ -78,6 +79,10 @@ async function route(req,env,ctx){
   if(method==='GET'&&op==='documents'){
     check(s.snapshot,'No issued copy for this delivery',404);
     const file=await env.POD.get(s.snapshot);check(file,'Issued copy unavailable',503);
+    if(s.snapshot.endsWith('.v1.bin')){
+      if(url.searchParams.get('compact')==='1')return new Response(file.body,{headers:{'Content-Type':'application/octet-stream'}});
+      return archiveDownload(readIssued(await new Response(file.body).arrayBuffer()));
+    }
     return new Response(file.body,{headers:{'Content-Type':'application/json'}})
   }
   if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now,actor));

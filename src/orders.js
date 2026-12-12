@@ -1,8 +1,8 @@
 import {shippingChoices,itemChoices} from '../public/saved-fields.js';
 import {check,draft} from './model.js';
-import {remainingLines,truckShipment,combinedShipment,sequenceBase,nextTruckNumber,truckNumberFields} from '../public/delivery.js';
+import {remainingLines,sequenceBase,nextTruckNumber,truckNumberFields} from '../public/delivery.js';
 import {artworkURL,artworkFields} from './artwork.js';
-import {companyForm,receipt} from '../public/forms.js';
+
 
 export function numbers(s){
   if(!s.orderNo)return;
@@ -84,44 +84,30 @@ export async function nextDelivery(db,s,now,actor){
 export async function archive(s,env,now,group){
   if(s.snapshot)return;
   check(s.trucks.some(t=>t.loads.length),'Pack at least one item before issuing');
-  const key='issued/'+s.id+'/'+crypto.randomUUID()+'.json';
-  const copy={...s,stage:'Issued'};
-  const bundle=shipment=>{
-    return [companyForm(shipment,false,'en'),companyForm(shipment,true,'en'),
-      companyForm(shipment,false,'ar'),companyForm(shipment,true,'ar'),
-      receipt(shipment,'ar'),receipt(shipment,'en')];
-  };
-  const bundles=copy.trucks.map((_,i)=>bundle(truckShipment(copy,i)));
-  const sheets=bundles.flat(),groups={};
-  if(copy.trucks.length>1){
-    const all=copy.trucks.map((_,i)=>i);
-    if(group!=null)check(Array.isArray(group)&&group.length>=2&&group.every((i,j)=>Number.isInteger(i)&&i>=0&&i<all.length&&(!j||i>group[j-1])),'Invalid consolidation group');
-    for(const indexes of [all,...(group?[group]:[])]){
-      const key=indexes.join(',');
-      if(groups[key]!=null)continue;
-      groups[key]=sheets.length;
-      sheets.push(...bundle(combinedShipment(copy,indexes)));
-    }
-  }
+  check(env.POD,'The Worker is missing its POD bucket binding.',503);
+  const key='issued/'+s.id+'/'+crypto.randomUUID()+'.v1.bin';
+  const all=s.trucks.map((_,i)=>i);
+  if(group!=null)check(Array.isArray(group)&&group.length>=2&&group.every((i,j)=>Number.isInteger(i)&&i>=0&&i<all.length&&(!j||i>group[j-1])),'Invalid consolidation group');
+  const groups=all.length>1?[all]:[];
+  if(group&&group.length!==all.length)groups.push(group);
+  // Freeze issue-time values and original artwork once. No account metadata in the print payload.
+  const {events,choices,createdBy,manager,id,revision,snapshot,...shipment}=s;
+  shipment.stage='Issued';
+  const images=[],files=[];
   for(const field of artworkFields){
-    if(!copy[field])continue;
-    const path=artworkURL(copy[field]);check(path&&copy[field].split('/')[1]===field,'Invalid artwork selection');
-    const file=await env.POD.get(copy[field]);check(file,'Selected artwork unavailable',400);
-    const bytes=new Uint8Array(await new Response(file.body).arrayBuffer());
-    let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    const type=path.endsWith('.png')?'png':'jpeg';
-    for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll('"'+path+'"','"data:image/'+type+';base64,'+btoa(binary)+'"');
+   const selected=s[field];
+   if(!selected&&field!=='letterheadImage')continue;
+   const path=selected?artworkURL(selected):'/smme-letterhead.png';
+   check(path&&(!selected||selected.split('/')[1]===field),'Invalid artwork selection');
+   const file=selected?await env.POD.get(selected):await env.ASSETS.fetch(new Request('https://assets.local'+path));
+   check(file&&file.ok!==false,'Company artwork unavailable. Check the selected letterhead, stamp and signature.',503);
+   const bytes=await new Response(file.body).arrayBuffer();
+   images.push({path,type:path.endsWith('.png')?'image/png':'image/jpeg',size:bytes.byteLength});
+   files.push(bytes);
   }
-  if(!copy.letterheadImage){
-    const path='/smme-letterhead.png';
-    const image=await env.ASSETS.fetch(new Request('https://assets.local'+path));
-    check(image.ok,'Company artwork missing',503);
-    const bytes=new Uint8Array(await image.arrayBuffer());
-    let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    const source='data:image/png;base64,'+btoa(binary);
-    for(let i=0;i<sheets.length;i++)sheets[i]=sheets[i].replaceAll(path,source);
-  }
-  const contents=JSON.stringify(bundles.length===1?sheets:{format:'truck-v1',sheets,groups});
-  await env.POD.put(key,new Blob([contents]).stream());
+  const header=new TextEncoder().encode(JSON.stringify({format:'issued-v1',shipment,groups,images}));
+  const size=new Uint8Array(4);
+  new DataView(size.buffer).setUint32(0,header.length);
+  await env.POD.put(key,new Blob([size,header,...files]));
   s.snapshot=key;s.issuedAt=now
 }
