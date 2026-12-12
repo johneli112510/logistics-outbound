@@ -1,5 +1,5 @@
 // Develop by eligioardales.app
-import {remainingLines,units,partValue} from './delivery.js';
+import {truckRoster,remainingLines,units,partValue} from './delivery.js';
 import {fixed} from './currency.js';
 import {unitPrice} from './draft-fields.js';
 import {esc} from './documents.js';
@@ -8,7 +8,8 @@ const zero=()=>({qty:0,count:0,points:0});
 function group(deliveries){
  const columns=[], totals=new Map();
  for(const {shipment,ids} of deliveries){
-  shipment.trucks.forEach((truck,i)=>{
+  truckRoster(shipment).forEach(({truck,number,isSample})=>{
+   if(isSample)return;
    const values=new Map();
    for(const load of truck.loads){
     const id=ids[load.line];
@@ -21,7 +22,7 @@ function group(deliveries){
      value.points+=Math.round(Number(load.percent||0)*100);
     }
    }
-   columns.push({number:i+1,delivery:shipment.delivery||1,plate:truck.plate,date:truck.dispatch||shipment.dispatch,values});
+   columns.push({number,delivery:shipment.delivery||1,plate:truck.plate,date:truck.dispatch||shipment.dispatch,values});
   });
  }
  return {columns,totals};
@@ -46,7 +47,7 @@ function mapLines(chain){
  });
 }
 function heading(g,kind,label){
- const trucks=g.columns.map(c=>`<th class="${kind}" scope="col">D${esc(c.delivery)} · Truck ${c.number}<small>${esc(c.plate||'No plate')}</small><small>${esc(c.date)}</small></th>`).join('');
+ const trucks=g.columns.map(c=>`<th class="${kind}" scope="col">D${esc(c.delivery)} · Main Truck ${c.number}<small>${esc(c.plate||'No plate')}</small><small>${esc(c.date)}</small></th>`).join('');
  return {top:`<th class="${kind}" scope="colgroup" colspan="${g.columns.length+1}">${label}</th>`,bottom:trucks+`<th class="${kind} subtotal" scope="col">Total</th>`};
 }
 function cells(g,id,parts,kind,total){

@@ -78,7 +78,17 @@ export function sequenceBase(s){
 }
 export function sampleDelivery(s,trucks){
  const loads=trucks.flatMap(t=>t.loads);
+ if(!loads.length&&trucks.length&&trucks.every(t=>typeof t.sampleTruck==='boolean'))return trucks.every(t=>t.sampleTruck);
  return loads.length?loads.every(a=>s.lines[a.line]?.sample===true):s.kind==='FOC sample'||(s.lines.length>0&&s.lines.every(l=>l.sample));
+}
+// Display counters are per delivery. Keep the stored index for forms, print scopes and proofs.
+export function truckRoster(s){
+ let main=0,sample=0;
+ return s.trucks.map((truck,index)=>{
+  const isSample=sampleDelivery(s,[truck]);
+  const number=isSample?++sample:++main;
+  return {truck,index,isSample,number,label:(isSample?'Sample':'Main')+' Truck '+number};
+ });
 }
 export function sampleBase(s){return s.sampleNumberBase?.trim()||''}
 export function belongsToBase(value,base){

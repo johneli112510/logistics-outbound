@@ -35,7 +35,7 @@ export function draft(input,previous,partial=false){
   if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,digits(s.currency),1000000,'declared unit value')}
   return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
-  s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
+  s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);if(typeof o.sampleTruck==='boolean')t.sampleTruck=o.sampleTruck;validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
     check(absent(p.qty)||Number.isInteger(p.qty),'Delivery quantity must be a whole number');
     if(s.lines[a.line].partCount){
       check((absent(p.qty)||p.qty===1)&&!a.parts?.length,'Assign each staged part separately with quantity 1.');
