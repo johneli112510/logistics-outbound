@@ -6,7 +6,7 @@ const endpoint='/api/recycle/'+moduleName;
 const el=id=>document.getElementById(id);
 el(moduleName).setAttribute('aria-current','page');
 let rows=[],admin=false,busy=false;
-const ref=r=>(r.ref||'Untitled draft · '+r.id.slice(0,8))+(r.delivery?' · Delivery '+r.delivery:'');
+const ref=r=>(r.ref||'Untitled draft · '+r.id.slice(0,8))+(r.branchType?' · '+r.branchType+' · '+r.branchRef:'')+(r.delivery?' · Delivery '+r.delivery:'');
 
 function render(){
  const term=el('search').value.trim().toLowerCase();

@@ -19,6 +19,9 @@ export function draft(input,previous,partial=false){
   const must=(v,label)=>absent(v)?'':required(v,label);
   const s=clean(input,headers);
   s.orderNo=must(s.orderNo,'Customer order');s.customer=must(s.customer,'Customer');s.project=must(s.project,'Project');
+  if(!partial&&previous?.branchType==='Sample'){
+   required(s.consignee,'Sample consignee');required(s.destination,'Sample delivery address');
+  }
   check(absent(s.kind)||['Local','Export','FOC sample'].includes(s.kind),'Choose a shipment type');
   check(absent(s.currency)||/^[A-Z]{3}$/.test(s.currency),'Use a three-letter currency code');
   for(const d of [s.dispatch,s.eta,s.orderDate,s.issued])validDate(d);

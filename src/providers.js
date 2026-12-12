@@ -34,7 +34,7 @@ async function delivery(db,id){
  check(row,'Outbound delivery unavailable.',404);
  const s=JSON.parse(row.body);
  check(!s.deleted,'Outbound delivery is in the Recycle Bin.',409);
- const shipment=(s.orderNo||'Draft '+id.slice(0,8))+' · Delivery '+(s.delivery||1);
+ const shipment=(s.orderNo||'Draft '+id.slice(0,8))+(s.branchOf?' · '+s.branchType+' · '+s.branchRef:'')+' · Delivery '+(s.delivery||1);
  const trucks=truckRoster(s).map(({label,truck})=>({label,plate:truck.plate||''}));
  return {shipment,trucks,revision:row.revision};
 }

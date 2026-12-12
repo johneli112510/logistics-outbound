@@ -80,7 +80,7 @@ async function openComparison(r){
  if(!r.id&&r.outbound){
   const delivery=outbound.find(s=>s.id===r.outbound);
   if(!delivery)throw Error('Outbound delivery unavailable.');
-  r.title=[delivery.project,delivery.orderNo,'Delivery '+(delivery.delivery||1)].filter(Boolean).join(' · ');
+  r.title=[delivery.project,delivery.orderNo,delivery.branchType,delivery.branchRef,'Delivery '+(delivery.delivery||1)].filter(Boolean).join(' · ');
  }
  const d=r.outbound&&await api(base+'/outbound/'+r.outbound).catch(()=>null);
  quote(r,d);
@@ -91,7 +91,7 @@ function quote(r,delivery){
  const options=[['','Choose provider'],...companies.map(p=>[p.id,p.name+(p.approved?'':' · Pending')])];
  const link=r.outbound?'out:'+r.outbound:r.inbound?'in:'+r.inbound:'';
  const routes='<label>Shipment · Inbound or outbound<select name="route">'+opt('','Standalone comparison',link)+
-  '<optgroup label="Outbound deliveries">'+outbound.map(x=>opt('out:'+x.id,['Outbound',x.orderNo||'Draft '+x.id.slice(0,8),'Delivery '+(x.delivery||1),x.project,displayDate(x.dispatch)].filter(Boolean).join(' · '),link)).join('')+'</optgroup>'+
+  '<optgroup label="Outbound deliveries">'+outbound.map(x=>opt('out:'+x.id,['Outbound',x.orderNo||'Draft '+x.id.slice(0,8),x.branchType,x.branchRef,'Delivery '+(x.delivery||1),x.project,displayDate(x.dispatch)].filter(Boolean).join(' · '),link)).join('')+'</optgroup>'+
   '<optgroup label="Inbound shipments">'+shipments.map(x=>opt('in:'+x.id,['Inbound',x.reference,x.project,x.supplier].filter(Boolean).join(' · '),link)).join('')+'</optgroup>'+
   ((r.inbound&&!shipments.some(x=>x.id===r.inbound))||(r.outbound&&!outbound.some(x=>x.id===r.outbound))?opt(link,r.shipment+' · Unavailable',link):'')+'</select></label>';
  show(top(r,r.title||'New comparison')+'<form><section class="panel"><div class="bar"><h2 class="compact">Request</h2><span class="tag">'+(r.stage||'Draft')+'</span></div><fieldset '+(edit?'':'disabled')+'><div class="grid">'+field('Project / request name','title',r.title,'required')+routes+field('Maximum transit days (optional)','target',r.target,'inputmode="numeric"')+'</div><div id="truck-scope"></div></fieldset></section>'+ 

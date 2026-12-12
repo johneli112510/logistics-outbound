@@ -1,3 +1,4 @@
+import {projectGuard,guardArgs} from './projects.js';
 import {shippingChoices,itemChoices} from '../public/saved-fields.js';
 import {check,draft} from './model.js';
 import {remainingLines,sequenceBase,nextTruckNumber,truckNumberFields} from '../public/delivery.js';
@@ -6,7 +7,7 @@ import {artworkURL,artworkFields} from './artwork.js';
 
 export function numbers(s){
   if(!s.orderNo)return;
-  const suffix=s.delivery>1?'-'+s.delivery:'';
+  const suffix=(s.branchOf?'-'+s.branchRef:'')+(s.delivery>1?'-'+s.delivery:'');
   s.invoiceNo ||= 'CI-'+s.orderNo+suffix;
   s.packingNo ||= 'PL-'+s.orderNo+suffix;
 }
@@ -49,6 +50,8 @@ export async function catalog(db){
 }
 export function edited(before,input){
   const data=draft(input,before,true);check(!data.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
+  if(before.branchOf||before.parentId)check(data.orderNo===before.orderNo&&data.projectCode===before.projectCode,'Project and order references are inherited.');
+  if(before.branchType==='Sample')check(data.lines.every(l=>l.sample),'Use sample lines only for a separate sample delivery.');
   if(before.parentId){
     const original=before.lines.filter(l=>!l.sample),incoming=data.lines.filter(l=>!l.sample);
     check(data.orderNo===before.orderNo&&data.currency===before.currency&&original.length===incoming.length,'This delivery inherits its order lines and currency');
@@ -59,10 +62,13 @@ export function edited(before,input){
   }
   const s={...before,...data};numbers(s);s.choices=remember(s,remember(before,before.choices));return s
 }
-export async function insert(db,s,key,now){
+export async function insert(db,s,key,now,rootRevision=null){
   numbers(s);s.choices=remember(s,s.choices);
-  const result=await db.prepare('INSERT INTO shipments SELECT ?,?,1,?,? WHERE '+freeNumbers+' AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments WHERE id=? AND json_extract(body,\'$.deleted\') IS NULL)) ON CONFLICT DO NOTHING')
-    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,s.parentId||null,s.parentId||null).run();
+  const parent=s.parentId||s.branchOf||null;
+  const result=await db.prepare(`INSERT INTO shipments SELECT ?,?,1,?,? WHERE ${freeNumbers} AND ${projectGuard}
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments WHERE id=? AND json_extract(body,'$.deleted') IS NULL AND (? IS NULL OR revision=?)))
+    ON CONFLICT DO NOTHING`)
+    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s),parent,parent,rootRevision,rootRevision).run();
   return result.meta.changes===1
 }
 export async function nextDelivery(db,s,now,actor){

@@ -8,6 +8,7 @@ export function missingFields(s,dispatch=false){
  const fields=[];
  const need=(obj,key,path='')=>{if(!String(obj[key]??'').trim())fields.push(path+key)};
  for(const key of ['orderNo','project','customer','currency','kind'])need(s,key);
+ if(s.branchType==='Sample'){need(s,'consignee');need(s,'destination')}
  if(dispatch){need(s,'destination');need(s,'dispatch')}
  s.lines.forEach((l,i)=>{
   for(const k of ['ref','description','uom','qty','price'])need(l,k,'lines.'+i+'.');

@@ -88,3 +88,19 @@ test('legacy outbound deletions cannot become empty orders',async()=>{
  assert.equal(list.legacy,1);assert.deepEqual(list.items,[]);
  await call('recycle/outbound/'+a.id,'POST',1,null,'staff',404);
 });
+test('Restoring a linked sample requires its main project, and project codes cannot be reused on restore',async()=>{
+ const {call}=setup();
+ const main=await call('shipments','POST',0,{...order,projectCode:'ME-03'},'staff',201);
+ const child=await call('shipments/'+main.id+'/branch','POST',1,{type:'Sample',ref:'FR-03'},'staff',201);
+ await call('shipments/'+child.id,'DELETE',1);
+ assert.equal((await call('recycle/outbound')).items[0].branchRef,'FR-03');
+ await call('shipments/'+main.id,'DELETE',1);
+ await call('recycle/outbound/'+child.id,'POST',2,null,'staff',409);
+ await call('recycle/outbound/'+main.id,'DELETE',2,null,'admin',409);
+ const replacement=await call('shipments','POST',0,{...order,orderNo:'Other',projectCode:'me-03'},'staff',201);
+ await call('recycle/outbound/'+main.id,'POST',2,null,'staff',409);
+ await call('shipments/'+replacement.id,'DELETE',1);
+ await call('recycle/outbound/'+main.id,'POST',2);
+ await call('recycle/outbound/'+child.id,'POST',2);
+ assert.equal((await call('shipments/'+child.id)).branchOf,main.id);
+});

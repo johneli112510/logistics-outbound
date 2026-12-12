@@ -1,10 +1,11 @@
+import {projectGuard,guardArgs} from './projects.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
 import {freeNumbers} from './orders.js';
 
 const conflict='The record changed. Refresh the Recycle Bin and try again.';
 const deleted="json_type(body,'$.deleted')='object'";
-const noChild="NOT EXISTS (SELECT 1 FROM shipments child WHERE json_extract(child.body,'$.parentId')=?)";
+const noChild="NOT EXISTS (SELECT 1 FROM shipments child WHERE coalesce(json_extract(child.body,'$.parentId'),json_extract(child.body,'$.branchOf'))=?)";
 
 export async function recycle(req,env,admin){
  const path=new URL(req.url).pathname;
@@ -15,7 +16,7 @@ export async function recycle(req,env,admin){
  if(!id&&req.method==='GET'){
   if(!outbound&&!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='inbound_shipments'").first())
    return Response.json({admin,items:[],legacy:0});
-  const fields=outbound?"json_extract(body,'$.orderNo') AS ref,json_extract(body,'$.delivery') AS delivery,json_extract(body,'$.project') AS project":
+  const fields=outbound?"json_extract(body,'$.orderNo') AS ref,json_extract(body,'$.branchType') branchType,json_extract(body,'$.branchRef') branchRef,json_extract(body,'$.delivery') AS delivery,json_extract(body,'$.project') AS project":
     "reference AS ref,json_extract(body,'$.supplier') AS project,NULL AS delivery";
   const {results}=await db.prepare(`SELECT id,revision,${fields},
    json_extract(body,'$.stage') AS stage,json_extract(body,'$.createdBy') AS creator,
@@ -42,7 +43,7 @@ export async function recycle(req,env,admin){
     WHERE id=? AND revision=? AND ${deleted}
     AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments parent WHERE parent.id=? AND json_extract(parent.body,'$.deleted') IS NULL))
     AND NOT EXISTS(SELECT 1 FROM shipments other WHERE other.order_no=? AND other.id<>?)
-    AND ${freeNumbers}`).bind(key,now,id,row.revision,s.parentId||null,s.parentId||null,key,id,id,s.invoiceNo||null,s.packingNo||null).run();
+    AND ${freeNumbers} AND ${projectGuard}`).bind(key,now,id,row.revision,s.parentId||s.branchOf||null,s.parentId||s.branchOf||null,key,id,id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s)).run();
    check(result.meta.changes,'Restore earlier deliveries first. Check for a reused order, delivery or document number, then refresh.',409);
   }else{
    result=await db.prepare(`UPDATE inbound_shipments SET body=json_remove(body,'$.deleted'),revision=revision+1,updated=? WHERE id=? AND revision=? AND ${deleted}`).bind(now,id,row.revision).run();
