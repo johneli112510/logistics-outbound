@@ -1,3 +1,4 @@
+import {customs,reminders} from './customs.js';
 import {branchDraft,projectGuard,guardArgs} from './projects.js';
 import {providers} from './providers.js';
 // Develop by eligioardales.app
@@ -58,6 +59,7 @@ async function route(req,env,ctx){
 
   check(db,'The Worker is missing its DB database binding.',503);
   if(p.startsWith('/api/recycle/'))return recycle(req,env,admin);
+  if(p==='/api/customs'||p.startsWith('/api/customs/'))return customs(req,env,actor,admin,formJSON,ctx);
   if(p==='/api/providers'||p.startsWith('/api/providers/'))return providers(req,env,actor,admin,formJSON);
   if(p==='/api/inbound'||p.startsWith('/api/inbound/'))return inbound(req,db,actor,formJSON,event=>notify(env,ctx,event));
   if(p==='/api/shipments/choices'&&method==='GET')return json(await catalog(db));
@@ -146,7 +148,7 @@ async function route(req,env,ctx){
   }
   return json({...s,revision:row.revision+1})
 }
-export default {async fetch(req,env,ctx){
+export default {async scheduled(event,env,ctx){await reminders(env,ctx)},async fetch(req,env,ctx){
  let res;try{res=await route(req,env,ctx)}catch(e){const path=new URL(req.url).pathname;
  if(!e.status)console.error('Logistics request failed',req.method,path,e.name,e.message);
  const message=path==='/api/shipments'&&req.method==='GET'?'Shipment list unavailable. Check the DB binding and the shipments table.':

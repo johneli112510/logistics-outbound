@@ -1,0 +1,32 @@
+// Editor interaction with the Worker and a minimal DOM. Layout needs a browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './signed-client.js';
+import {fixture} from './fixture.js';
+test('Customs dashboard, local case preview, creation, task save and reload',async()=>{
+ const env=fixture(),nodes=new Map(),native=globalThis.FormData;
+ const fields={kind:'Local',ref:'LOCAL-01',start:'Free zone',end:'Local warehouse provider',from:'AE',to:'AE',mode:'Road',transit:'',owner:'tester',purpose:'Collection',warehouse:'Test WH'};
+ const get=k=>{if(!nodes.has(k))nodes.set(k,{value:'',dataset:{},querySelectorAll(){return []},scrollIntoView(){}});return nodes.get(k)};
+ const root=get('#customs');root.querySelector=get;
+ globalThis.location={search:''};
+ globalThis.window={addEventListener(){},scrollTo(){}};
+ globalThis.document={querySelector:get};
+ globalThis.FormData=class extends native{constructor(form){super();for(const [k,v] of Object.entries(form.fields||fields))this.set(k,v)}};
+ globalThis.fetch=async(url,opts={})=>worker.fetch(new Request('https://test.local'+url,{...opts,headers:{...opts.headers,Origin:'https://test.local',Authorization:'Basic '+btoa('tester:local-test-only-password-123')}}),env);
+ const wait=async()=>{for(let i=0;i<150&&root.inert;i++)await new Promise(r=>setTimeout(r,2));assert.equal(root.inert,false)};
+ const click=async action=>{root.onclick({target:{closest(){return {dataset:{action}}}}});await wait()};
+ const submit=async(op,values)=>{root.onsubmit({preventDefault(){},target:{dataset:{op},fields:values,querySelectorAll(){return []}}});await wait()};
+ try{
+  await import('../public/customs.js');await wait();assert.match(root.innerHTML,/New case/);
+  await click('new');
+  get('[name="kind"]').value='Local';root.onchange({target:{name:'kind',value:'Local',form:{dataset:{op:'create'}}}});get('[name="kind"]').value='Local';
+  await wait();
+  await submit('create',fields);
+  assert.match(root.innerHTML,/LOCAL-01/);
+  assert.match(root.innerHTML,/gate pass and validity/);
+  assert.match(root.innerHTML,/Download checklist CSV/);
+  await submit('task/0',{status:'On hold',note:'Waiting for confirmation',owner:'tester'});
+  assert.match(root.innerHTML,/Waiting for confirmation/);
+  await click('home');assert.match(get('#results').innerHTML,/Attention/);
+ }finally{globalThis.FormData=native}
+});
