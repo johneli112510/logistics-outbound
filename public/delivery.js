@@ -1,3 +1,4 @@
+import {packageSummary} from './packing.js';
 import {minor,factor,fixed,digits} from './currency.js';
 // Quantities are recorded in thousandths, money in hundredths.
 export const units=n=>Math.round(Number(n)*1000);
@@ -75,28 +76,42 @@ export const truckNumberFields=['invoiceNo','packingNo','receiptNo'];
 export function sequenceBase(s){
  return s.numberBase||(s.invoiceNo&&!s.invoiceNo.startsWith('CI-')?s.invoiceNo.replace(/\.\d+$/,''):'')||s.orderNo;
 }
-const samplePrefixes={invoiceNo:'SMP-CI-',packingNo:'SMP-PL-',receiptNo:'SMP-DR-'};
 export function sampleDelivery(s,trucks){
  const loads=trucks.flatMap(t=>t.loads);
- return loads.length?loads.every(a=>s.lines[a.line]?.sample===true):s.kind==='FOC sample';
+ return loads.length?loads.every(a=>s.lines[a.line]?.sample===true):s.kind==='FOC sample'||(s.lines.length>0&&s.lines.every(l=>l.sample));
 }
-export function sampleBase(s,key){return samplePrefixes[key]+sequenceBase(s)}
+export function sampleBase(s){return s.sampleNumberBase?.trim()||''}
+export function belongsToBase(value,base){
+ if(!base)return false;
+ const n=(value||'').toUpperCase(),b=base.toUpperCase();
+ return n===b||n.startsWith(b+'.')&&/^\d+$/.test(n.slice(b.length+1));
+}
 export function nextTruckNumber(s,key,end=s.trucks.length,samples=sampleDelivery(s,s.trucks.slice(end,end+1))){
  const base=samples?sampleBase(s,key):sequenceBase(s);
  if(!base)return '';
- let last=Number((samples?s.sampleStarts:s.sequenceStarts)?.[key]||0);
+ let last=samples&&s.sampleStartBase!==base?0:Number((samples?s.sampleStarts:s.sequenceStarts)?.[key]||0);
  for(const t of s.trucks.slice(0,end)){
+  if(sampleDelivery(s,[t])!==samples)continue;
   const value=t[key]||'',suffix=value.slice(base.length+1);
-  if(value.startsWith(base+'.')&&/^\d{1,12}$/.test(suffix))last=Math.max(last,Number(suffix));
+  if(value.toUpperCase().startsWith(base.toUpperCase()+'.')&&/^\d{1,12}$/.test(suffix))last=Math.max(last,Number(suffix));
  }
  return base+'.'+String(last+1).padStart(2,'0');
 }
+const priorScope=new WeakMap();
 export function alignSampleNumbers(s,fillOrder=true){
  s.trucks.forEach((t,i)=>{
   const samples=sampleDelivery(s,[t]);
+  const changed=priorScope.has(t)&&priorScope.get(t)!==samples;
+  priorScope.set(t,samples);
   for(const key of truckNumberFields){
-   const sampleNumber=/^SMP-(CI|PL|DR)-/i.test(t[key]||'');
-   if((!t[key]&&(samples||fillOrder))||samples!==sampleNumber)t[key]=nextTruckNumber(s,key,i,samples);
+   const legacy=samples&&/^SMP-(CI|PL|DR)-/i.test(t[key]||'')&&!belongsToBase(t[key],sampleBase(s));
+   if(changed||legacy||(!t[key]&&(samples||fillOrder))){
+    let candidate=nextTruckNumber(s,key,i,samples);
+    if(candidate&&s.trucks.slice(i+1).some(other=>sampleDelivery(s,[other])===samples&&other[key]?.toUpperCase()===candidate.toUpperCase())){
+     candidate=nextTruckNumber({...s,trucks:s.trucks.filter(other=>other!==t)},key,s.trucks.length-1,samples);
+    }
+    t[key]=candidate;
+   }
   }
  });
 }
@@ -152,10 +167,10 @@ export function combinedShipment(s,indexes){
     scoped.summaryHS=[...new Set(s.lines.filter((_,i)=>sums[i]).map(l=>l.hs).filter(Boolean))].join(', ');
   }
   if(trucks.some(t=>t.pieces)){
-    scoped.pieces=trucks.map(t=>[t.plate,t.pieces||([...new Set(t.loads.flatMap(a=>[a,...(a.parts||[])]).map(a=>a.pallet).filter(Boolean))].length+' pallets')].join(': ')).join(' / ');
+    scoped.pieces=trucks.map(t=>[t.plate,t.pieces||packageSummary([t])].join(': ')).join(' / ');
   }
   if(sampleDelivery(s,trucks)){
-    for(const key of truckNumberFields)scoped[key]=sampleBase(s,key)+'-G'+indexes.map(i=>i+1).join('-');
+    for(const key of truckNumberFields)scoped[key]=trucks[0][key]||nextTruckNumber(s,key,indexes[0],true);
   }
   return scoped;
 }

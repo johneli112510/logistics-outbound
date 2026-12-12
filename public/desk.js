@@ -1,3 +1,4 @@
+import {packagingTypes} from './packing.js';
 // Develop by eligioardales.app
 import {orderSummary} from './order-summary.js';
 import {currencyCodes} from './currency.js';
@@ -25,7 +26,7 @@ function suggested(k){return [...new Set([...(choices[k]||[]),...({shipper:[defa
 function choiceLists(){return ['origin','uom','hs'].map(k=>'<datalist id="choices-'+k+'">'+suggested(k).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>').join('')}
 let s=null,rows=[],dirty=false,busy=false;
 const blankLine=()=>({ref:'',description:'',hs:'',origin:'',uom:'pcs',qty:1,price:''});
-Object.assign(labels,{receiptNo:'Delivery receipt number',partCount:"Parts across deliveries (optional, for 1 unit)",percent:"Billing % of complete unit",numberBase:'Manual document number base',descriptionAr:'Arabic item description',shipperAr:'Arabic shipper',consigneeAr:'Arabic consignee',destinationAr:'Arabic delivery address',customerAr:'Arabic invoice recipient',goodsAr:'Arabic goods description',termsAr:'Arabic delivery terms',originAr:'Arabic origin declaration',wordsAr:'Arabic amount in words (reviewed wording)',clearingFrom:'UAE clearing agent',clearingTo:'Destination clearing agent',transportMode:'Mode of transport',declared:'Declared unit value',foc:'Free of charge'});
+Object.assign(labels,{receiptNo:'Delivery receipt number',partCount:"Parts across deliveries (optional, for 1 unit)",percent:"Billing % of complete unit",numberBase:'Manual document number base · Orders',sampleNumberBase:'Manual document number base · Samples',descriptionAr:'Arabic item description',shipperAr:'Arabic shipper',consigneeAr:'Arabic consignee',destinationAr:'Arabic delivery address',customerAr:'Arabic invoice recipient',goodsAr:'Arabic goods description',termsAr:'Arabic delivery terms',originAr:'Arabic origin declaration',wordsAr:'Arabic amount in words (reviewed wording)',clearingFrom:'UAE clearing agent',clearingTo:'Destination clearing agent',transportMode:'Mode of transport',declared:'Declared unit value',foc:'Free of charge'});
 const fresh=()=>({stage:'Draft',orderNo:'',project:'',customer:'',currency:'AED',shipper:defaultShipper,kind:'Export',lines:[blankLine()],trucks:[],events:[]});
 const btn=(a,title,data='',primary=false)=>'<button type="button" data-action="'+a+'" data-arg="'+esc(data)+'" class="'+(primary?'primary':'')+'">'+esc(title)+'</button>';
 const options=(vals,v)=>vals.map(x=>'<option '+(String(x)===String(v)?'selected':'')+'>'+esc(x)+'</option>').join('');
@@ -67,8 +68,16 @@ function truck(t,i){
   const prefix=path+'loads.'+j+'.', id=i+','+j;
   const choice=s.lines.map((l,n)=>'<option value="'+n+'" '+(load.line===n?'selected':'')+'>'+esc((n+1)+' · '+(l.sample?'Sample · ':'')+l.ref+' '+l.description)+'</option>').join('');
   const keys=['drawing','pallet','dimensions','netKg','grossKg','partDescription'];
-  const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+grid(keys,part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
-  return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+grid(keys,load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
+  function packFields(part,base){
+   if(!s.lines[load.line]?.sample)return grid(keys,part,base);
+   part.packageType ||= part.pallet?'Pallet':'Box';
+   return '<div class="grid">'+field('drawing',part.drawing,base+'drawing')+
+    '<label>Packaging type<select data-path="'+base+'packageType">'+options(packagingTypes,part.packageType)+'</select></label>'+
+    '<label>Package no. (optional)<input data-path="'+base+'pallet" value="'+esc(part.pallet)+'"></label>'+
+    keys.slice(2).map(k=>field(k,part[k],base+k)).join('')+'</div>';
+  }
+  const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+packFields(part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
+  return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+packFields(load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
  return '<details class="panel" data-fold="truck-'+i+'"><summary>Truck '+(i+1)+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
@@ -125,10 +134,15 @@ function editor(){return choiceLists()+'<section class="panel"><h2>Delivery deta
  '<fieldset><legend>Invoice payment and VAT</legend>'+grid(['payment','reverseCharge','vatRate'],s)+'</fieldset>'+
  '<fieldset><legend>Origin and packing details</legend>'+grid(['originText','summaryHS'],s)+'</fieldset>'+
  '<fieldset><legend>Delivery receipt</legend>'+grid(['originals'],s)+'</fieldset>'+
- '<details data-fold="shipping-ar"><summary>Arabic print fields</summary>'+grid(['consigneeAr','shipperAr','customerAr','destinationAr','termsAr','goodsAr','originAr','wordsAr'],s)+'</details></details><details class="panel" data-fold="lines"><summary>Order lines</summary>'+(s.parentId?'':'<p><a href="/sample.csv" download>Download CSV template</a></p><label>Import CSV<input type="file" id="csv" accept=".csv,text/csv"></label>'+s.lines.map((l,i)=>l.sample?'':lineEditor(l,i)).join('')+btn('line','Add order line'))+'<details data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details></details><details class="panel" data-fold="samples"><summary>Delivery samples</summary>'+s.lines.map((l,i)=>l.sample?lineEditor(l,i):'').join('')+btn('sample','Add sample')+'</details><details class="panel" data-fold="trucks"><summary>Truck allocations</summary>'+field('numberBase',s.numberBase)+'<p>Enter the base before adding trucks. Each truck number can be edited.</p>'+s.trucks.map(truck).join('')+btn('truck','Add truck')+'</details>'+artworkControls()+languageControl()+'<div class="actions">'+btn('preview','Preview packing list',1)+btn('preview','Generate invoice · Preview',2)+btn('preview','Preview delivery receipt',3)+btn('save','Save draft','',true)+(s.id?btn('issue','Issue documents')+btn('dispatch','Dispatch delivery'):'')+'</div>'}
+ '<details data-fold="shipping-ar"><summary>Arabic print fields</summary>'+grid(['consigneeAr','shipperAr','customerAr','destinationAr','termsAr','goodsAr','originAr','wordsAr'],s)+'</details></details><details class="panel" data-fold="lines"><summary>Order lines</summary>'+(s.parentId?'':'<p><a href="/sample.csv" download>Download CSV template</a></p><label>Import CSV<input type="file" id="csv" accept=".csv,text/csv"></label>'+s.lines.map((l,i)=>l.sample?'':lineEditor(l,i)).join('')+btn('line','Add order line'))+'<details data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details></details><details class="panel" data-fold="samples"><summary>Delivery samples</summary>'+s.lines.map((l,i)=>l.sample?lineEditor(l,i):'').join('')+btn('sample','Add sample')+'</details><details class="panel" data-fold="trucks"><summary>Truck allocations</summary>'+'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">'+field('numberBase',s.numberBase)+field('sampleNumberBase',s.sampleNumberBase)+'</div>'+'<p>Sample-only trucks use the sample base. Mixed trucks use the order base. Each series starts at .01 and can be edited.</p>'+s.trucks.map(truck).join('')+btn('truck','Add truck')+'</details>'+artworkControls()+languageControl()+'<div class="actions">'+btn('preview','Preview packing list',1)+btn('preview','Generate invoice · Preview',2)+btn('preview','Preview delivery receipt',3)+btn('save','Save draft','',true)+(s.id?btn('issue','Issue documents')+btn('dispatch','Dispatch delivery'):'')+'</div>'}
 function tracking(){return '<section class="panel"><h2>'+esc(s.project)+'</h2><p>'+esc(s.customer)+' · '+esc(s.destination)+'</p><p>Dispatch '+esc(s.dispatch)+' · Expected arrival '+esc(s.eta||'—')+'</p><div class="actions">'+docs.map((d,i)=>btn('print',d,i)).join('')+'</div></section>'+s.trucks.map((t,i)=>'<section class="panel"><div class="bar"><h2>'+esc(t.plate)+'</h2><span class="tag">'+esc(t.status)+'</span></div><p>'+esc([t.driver,t.phone,t.type].filter(Boolean).join(' · '))+'</p>'+btn('loading','Print truck loading list',i)+(t.pod?' <a href="/api/shipments/'+s.id+'/pod/'+i+'">Download delivery proof</a>':'')+(t.status!=='Delivered'?'<form data-truck="'+i+'"><div class="grid"><label>Status<select name="status">'+options(['In transit','At border','Detained','Offloading','Delivered'],t.status)+'</select></label><label>Tracking note<input name="note" maxlength="1000"></label><label>Proof for delivery (PDF, JPEG, PNG)<input type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png"></label></div><button class="primary">Save truck update</button></form>':'')+'</section>').join('')+'<section class="panel"><h2>Shipment history</h2>'+s.events.slice().reverse().map(e=>'<p><b>'+esc(e.plate||s.orderNo)+' · '+esc(e.status)+'</b><br>'+esc(e.note)+'<br><small>'+esc(new Date(e.at).toLocaleString())+' · '+esc(e.actor)+'</small></p>').join('')+'</section>'}
 function render(){if(!s){past=null;return home()}
- if(s.stage==='Draft')alignSampleNumbers(s);
+ if(s.stage==='Draft'){
+  alignSampleNumbers(s);
+  for(const t of s.trucks)for(const a of t.loads){
+   if(!s.lines[a.line]?.sample)for(const part of [a,...(a.parts||[])])delete part.packageType;
+  }
+ }
  if(s.stage==='Draft')s.trucks.forEach((t,i)=>{
   for(const key of truckNumberFields)if(!t[key])t[key]=nextTruckNumber(s,key,i);
   if(s.trucks.length===1&&!t.pieces&&t.pieces===undefined)t.pieces=s.pieces||'';
@@ -197,7 +211,7 @@ async function printDoc(n,idx,clean=false){
    const previous=history.filter(row=>row.kind===n&&row.scope===scope).at(-1);
    const trucks=scope.split(',').map(i=>Number(i)+1).join(', ');
    const truckNumber=scope.includes(',')?'':s.trucks[Number(scope)]?.[['','packingNo','invoiceNo','receiptNo'][n]];
-   const suggested=previous?.number||(truckNumber&&(!sample||truckNumber.startsWith('SMP-'))?truckNumber:'')||sequence.base+'.'+String(sequence.next).padStart(2,'0');
+   const suggested=previous?.number||truckNumber||(sequence.base?sequence.base+'.'+String(sequence.next).padStart(2,'0'):'');
    const input=window.prompt(titles[n]+' · Truck '+trucks+' — enter your manual number. Keep the same number for a copy.',suggested);
    if(input===null)return;
    const number=input.trim();
@@ -223,10 +237,11 @@ async function printDoc(n,idx,clean=false){
  if(numbered)await api('/'+s.id+'/print-register','POST',{kind:n,entries});
  window.print()
 }
-app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.target.removeAttribute('aria-invalid');if(p==='numberBase'){
+app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.target.removeAttribute('aria-invalid');if(p==='numberBase'||p==='sampleNumberBase'){
  const old={...s,trucks:s.trucks.map(t=>({...t}))};
- s.numberBase=e.target.value.trim();dirty=true;
+ s[p]=e.target.value.trim();dirty=true;
  s.trucks.forEach((t,i)=>{for(const key of truckNumberFields){
+   if(sampleDelivery(s,[t])!==(p==='sampleNumberBase'))continue;
    if(!t[key]||t[key]===nextTruckNumber(old,key,i)){
     t[key]=nextTruckNumber(s,key,i);
     const input=app.querySelector('[data-path="trucks.'+i+'.'+key+'"]');if(input)input.value=t[key];
@@ -242,7 +257,7 @@ app.addEventListener('change',async e=>{if(e.target.hasAttribute('data-allocatio
   const i=Number(input.dataset.allocationCsv),loads=importAllocations(await file.text(),s,i);
   s.trucks[i].loads.push(...loads);dirty=true;render();notice(loads.length+' allocations added to Truck '+(i+1)+'. Save the draft to keep them.');
  });input.value='';return
-}if(e.target.dataset.path?.endsWith('.line')||e.target.dataset.path?.endsWith('.partCount')){render();return}if(e.target.dataset.receiptKey){
+}if(e.target.dataset.path==='kind'||e.target.dataset.path?.endsWith('.line')||e.target.dataset.path?.endsWith('.partCount')){render();return}if(e.target.dataset.receiptKey){
  const select=e.target,key=select.dataset.receiptKey,truck=s.trucks[Number(select.dataset.truckIndex)];
  let value=select.value;
  if(select.selectedOptions[0]?.hasAttribute('data-add-value')){

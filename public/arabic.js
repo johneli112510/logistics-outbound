@@ -1,4 +1,5 @@
 const labels={
+ 'Package':'الطرد',
  'Payment Terms:':'شروط الدفع:',
  'Commercial Invoice No. ':'الفاتورة التجارية رقم: ','Packing List No. ':'قائمة التعبئة رقم: ','Dubai, at ':'دبي، بتاريخ: ',
  'Consignee:':'المرسل إليه:','Shipper:':'الشاحن:','LPO:':'طلب الشراء المحلي:','Client:':'العميل:',

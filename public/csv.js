@@ -1,3 +1,4 @@
+import {packagingTypes} from './packing.js';
 export const columns=['ref','description','hs','origin','uom','qty','price'];
 export function parse(text,required,allowed,limit){
   const rows=[];let row=[],cell='',quoted=false,closed=false;
@@ -15,7 +16,7 @@ export function parse(text,required,allowed,limit){
   return rows.map((r,i)=>{if(r.length!==names.length)throw Error('Wrong number of fields on line '+(i+2));return Object.fromEntries(allowed.filter(k=>names.includes(k)).map(k=>[k,r[names.indexOf(k)]]))})
 }
 export const importLines=text=>parse(text,columns,columns,200);
-const allocationColumns=['boq_ref','qty','packUom','drawing','pallet','dimensions','netKg','grossKg','partDescription','percent'];
+const allocationColumns=['boq_ref','qty','packUom','drawing','pallet','dimensions','netKg','grossKg','partDescription','percent','packageType','packageNo'];
 export function allocationTemplate(lines){
  const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
  return '\uFEFF'+[allocationColumns,...lines.filter(l=>l.ref).map(l=>allocationColumns.map((_,i)=>i===0?quote(l.ref):''))].map(row=>row.join(',')).join('\r\n')+'\r\n';
@@ -31,11 +32,20 @@ export function importAllocations(text,s,index){
   const matches=s.lines.map((l,j)=>l.ref.trim()===row.boq_ref&&row.boq_ref?j:-1).filter(j=>j!==-1);
   if(matches.length!==1)fail(matches.length?'BOQ reference is ambiguous':'Unknown BOQ reference '+row.boq_ref);
   const line=matches[0],item=s.lines[line];
+  if(row.packageType||row.packageNo){
+   if(!item.sample)fail('Use the pallet column for order lines');
+   if(row.pallet&&row.packageNo&&row.pallet!==row.packageNo)fail('Enter only one package reference');
+   const type=packagingTypes.find(v=>v.toLowerCase()===(row.packageType||'Box').toLowerCase());
+   if(!type)fail('Choose a packaging type from '+packagingTypes.join(', '));
+   row.packageType=type;
+   row.pallet=row.packageNo||row.pallet||'';
+  }
+  delete row.packageNo;
   if(!/^\d+$/.test(row.qty)||Number(row.qty)<1||Number(row.qty)>100000)fail('Enter a positive whole quantity');
   const qty=Number(row.qty);
   for(const k of ['netKg','grossKg'])if(row[k]&&!/^\d{1,8}(\.\d{1,3})?$/.test(row[k]))fail('Invalid '+k);
   if(!item.partCount&&row.percent&&Number(item.qty)===1){
-   if(qty!==1||!row.pallet||!/^\d{1,3}(\.\d{1,2})?$/.test(row.percent)||Number(row.percent)<=0)fail('For a split unit enter Qty 1, a pallet and a positive percentage');
+   if(qty!==1||(!item.sample&&!row.pallet)||!/^\d{1,3}(\.\d{1,2})?$/.test(row.percent)||Number(row.percent)<=0)fail('For a split unit enter Qty 1, a pallet and a positive percentage');
    let group=sameTruckParts.get(line);
    if(!group){
     if(counts[line]+1>1)fail('This unit already has an allocation');
@@ -44,8 +54,8 @@ export function importAllocations(text,s,index){
     group={load,points:0};sameTruckParts.set(line,group);loads.push(load);counts[line]++;
    }else{
     if(group.load.parts.length>=100)fail('Maximum 100 additional packing parts');
-    const {drawing,pallet,dimensions,netKg,grossKg,partDescription}=row;
-    group.load.parts.push({drawing,pallet,dimensions,netKg,grossKg,partDescription});
+    const {drawing,pallet,dimensions,netKg,grossKg,partDescription,packageType}=row;
+    group.load.parts.push({drawing,pallet,dimensions,netKg,grossKg,partDescription,packageType});
    }
    group.points+=Math.round(Number(row.percent)*100);
    if(group.points>10000)fail('Packing shares exceed 100%');

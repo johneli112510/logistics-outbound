@@ -1,13 +1,14 @@
+import {packagingTypes} from '../public/packing.js';
 import {digits} from '../public/currency.js';
 import {unitPrice} from '../public/draft-fields.js';
-import {partProgress,alignSampleNumbers} from '../public/delivery.js';
+import {partProgress,alignSampleNumbers,sampleDelivery,sequenceBase,belongsToBase,truckNumberFields} from '../public/delivery.js';
 export function check(ok,message,status=400){if(!ok)throw Object.assign(new Error(message),{status})}
 function field(v,max=240){check(typeof v==='string' && v.length<=max,'Invalid or oversized field');return v.trim()}
 function required(v,label){const s=field(v);check(s,label+' is required');return s}
 function decimal(v,places,max,label){
   const s=String(v);check(new RegExp('^\\d{1,8}(\\.\\d{1,'+places+'})?$').test(s)&&Number(s)<=max,'Invalid '+label);return Number(s)
 }
-export const headers=['numberBase','orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','reverseCharge','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','letterheadImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
+export const headers=['sampleNumberBase','numberBase','orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','reverseCharge','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','letterheadImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
 export const lineFields=['ref','hs','origin','description','uom','descriptionAr'];
 export const truckFields=['invoiceNo','packingNo','receiptNo','pieces','dispatch','plate','driver','phone','type','transportMode','clearingFrom','clearingTo'];
 export const packFields=['pallet','dimensions','netKg','grossKg','drawing','packUom'];
@@ -21,7 +22,7 @@ export function draft(input,previous,partial=false){
   check(absent(s.kind)||['Local','Export','FOC sample'].includes(s.kind),'Choose a shipment type');
   check(absent(s.currency)||/^[A-Z]{3}$/.test(s.currency),'Use a three-letter currency code');
   for(const d of [s.dispatch,s.eta,s.orderDate,s.issued])validDate(d);
-  check(s.numberBase.length<=50,'Document number base exceeds 50 characters');
+  check(s.sampleNumberBase.length<=50&&s.numberBase.length<=50,'Document number base exceeds 50 characters');
   check(Array.isArray(input.lines)&&input.lines.length<=200,'Maximum 200 order and sample lines');
   if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
   s.lines=input.lines.map((o,i)=>{const l=clean(o,lineFields);must(l.description,'Description');must(l.ref,'Reference');must(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,digits(s.currency),99999999,'approved line amount');l.qty=absent(o.qty)?'':decimal(o.qty,3,100000,'quantity');check(absent(l.qty)||l.qty>0,'Quantity must be positive');l.price=absent(o.price)?'':decimal(unitPrice(o.price),digits(s.currency),99999999,'unit price');
@@ -45,6 +46,13 @@ export function draft(input,previous,partial=false){
     const parts=a.parts??[];
     check(Array.isArray(parts)&&parts.length<=100,'Use up to 100 additional parts per allocation');
     p.parts=parts.map(part=>clean(part,['drawing','pallet','dimensions','netKg','grossKg','partDescription']));
+    if(s.lines[a.line].sample){
+      [p,...p.parts].forEach((part,i)=>{
+       const type=(i?parts[i-1]:a).packageType;
+       part.packageType=type|| (part.pallet?'Pallet':'Box');
+       check(packagingTypes.includes(part.packageType),'Invalid sample packaging type');
+      });
+    }
     p.partDescription=field(a.partDescription??'');
     for(const part of [p,...p.parts])for(const k of ['netKg','grossKg'])if(part[k])decimal(part[k],3,99999999,'weight in kg');
     return p});return t});
@@ -55,7 +63,16 @@ export function draft(input,previous,partial=false){
     check(count<=l.partCount&&points<=10000,'Part count or billing exceeds the order for '+l.ref);
     check((partial&&s.trucks.some(t=>t.loads.some(a=>a.line===i&&absent(a.percent))))||(count===l.partCount)===(points===10000),'Final part and 100% billing must coincide for '+l.ref);
   });
-  alignSampleNumbers({...s,sequenceStarts:previous?.sequenceStarts,sampleStarts:previous?.sampleStarts},false);
+  alignSampleNumbers({...s,sequenceStarts:previous?.sequenceStarts,sampleStarts:previous?.sampleStarts,sampleStartBase:previous?.sampleStartBase},false);
+  if(!partial&&previous?.stage!=='Issued'){
+   const base=sequenceBase(s);
+   check(!s.sampleNumberBase||s.sampleNumberBase.toLowerCase()!==base?.toLowerCase(),'Use a different document number base for samples');
+   for(const t of s.trucks){
+    const samples=sampleDelivery(s,[t]);
+    if(samples&&t.loads.length)required(s.sampleNumberBase,'Sample document number base');
+    for(const key of truckNumberFields)check(!belongsToBase(t[key],samples?base:s.sampleNumberBase),'Use separate order and sample numbering');
+   }
+  }
   return s
 }
 function allocations(s){const used=s.lines.map(()=>0);for(const t of s.trucks)for(const a of t.loads)used[a.line]+=Math.round(a.qty*1000);return used}

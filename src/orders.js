@@ -73,7 +73,8 @@ export async function nextDelivery(db,s,now){
   const next={...s,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
   next.numberBase=sequenceBase(s);
   next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,false).split('.').at(-1))-1]));
-  next.sampleStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,true).split('.').at(-1))-1]));
+  next.sampleStartBase=s.sampleNumberBase||'';
+  next.sampleStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Math.max(0,Number(nextTruckNumber(s,key,s.trucks.length,true).split('.').at(-1))-1)]));
   if(await insert(db,next,key,now))return {...next,revision:1};
   const raced=await find();if(raced)return {...JSON.parse(raced.body),revision:raced.revision};
   // A user may have previously assigned the suggested number to a different delivery.

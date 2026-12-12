@@ -235,15 +235,15 @@ test('manual truck references and packing pieces survive issue and advance on th
 test('sample-only truck has distinct document series and cannot reserve order numbers',async()=>{
  const api=client(fixture());
  const trucks=[{plate:'SAMPLES',loads:[{line:1,qty:1}]},{plate:'ORDERS',loads:[{line:0,qty:1}]}];
- const result=await api('','POST',{...order,numberBase:'770-M402454',trucks});
+ const result=await api('','POST',{...order,numberBase:'770-M402454',sampleNumberBase:'880-M402454',trucks});
  assert.equal(result.status,201);
  const s=result.data,path='/'+s.id+'/print-register';
- for(const [key,prefix] of [['invoiceNo','CI'],['packingNo','PL'],['receiptNo','DR']])assert.equal(s.trucks[0][key],'SMP-'+prefix+'-770-M402454.01');
+ for(const key of ['invoiceNo','packingNo','receiptNo'])assert.equal(s.trucks[0][key],'880-M402454.01');
  const save=(scope,number)=>api(path,'POST',{kind:2,entries:[{scope,number}]},1);
  assert.equal((await save('0','770-M402454.01')).status,400);
  assert.equal((await save('0',s.trucks[0].invoiceNo)).status,200);
  assert.equal((await save('1','770-M402454.01')).status,200);
- assert.equal((await save('1','SMP-CI-770-M402454.02')).status,400);
+ assert.equal((await save('1','880-M402454.02')).status,400);
  assert.equal((await api(path+'?sequence=2&scope=0')).data.next,2);
 });
 test('recurring shipping values and item descriptions survive edits and deletion',async()=>{
@@ -316,4 +316,66 @@ test('invoice prints optional payment and reverse charge only when supplied',()=
  for(const form of [companyForm({...base,payment:' ',reverseCharge:' '},true),companyForm(filled,false)]){
   assert.doesNotMatch(form,/Payment Terms:|reverse charge mechanism/);
  }
+});
+
+test('sample base and packaging persist through issue, bilingual archives and next delivery',async()=>{
+ const api=client(fixture());
+ const {data:s}=await api('','POST',{...order,numberBase:'770-M402453',sampleNumberBase:'880-TEST',
+  trucks:[{plate:'Courier',loads:[{line:1,qty:1,packageType:'Envelope',parts:[{packageType:'Box',pallet:'B1'}]}]}]});
+ const path='/'+s.id;
+ assert.equal(s.trucks[0].invoiceNo,'880-TEST.01');
+ assert.equal((await api(path)).data.trucks[0].loads[0].parts[0].packageType,'Box');
+ const issue=await api(path+'/issue','POST',undefined,1);
+ assert.equal(issue.status,200);
+ const sheets=(await api(path+'/documents')).data;
+ for(const i of [0,1,5]){
+  assert.match(sheets[i],/880-TEST\.01/);
+  assert.match(sheets[i],/Envelope/);
+  assert.doesNotMatch(sheets[i],/Pallet|SMP-/i);
+ }
+ assert.match(sheets[2],/ظرف/);
+ assert.match(sheets[2],/صندوق/);
+ const next=(await api(path+'/next','POST')).data;
+ const {nextTruckNumber}=await import('../public/delivery.js');
+ assert.equal(nextTruckNumber(next,'invoiceNo',0,true),'880-TEST.02');
+ assert.equal(nextTruckNumber(next,'invoiceNo',0,false),'770-M402453.01');
+});
+test('sample packaging CSV keeps order pallets distinct and groups shared boxes',async()=>{
+ const {importAllocations}=await import('../public/csv.js');
+ const {packageSummary,packingBlocks}=await import('../public/packing.js');
+ const s={lines:[line,{...sample,qty:4}],trucks:[{loads:[]}]};
+ s.trucks[0].loads=importAllocations('boq_ref,qty,pallet,packageType,packageNo\n1.3,1,1,,\nS1,1,,box,1\nS1,1,,Box,1\nS1,1,,Carton,\nS1,1,,Carton,',s,0);
+ assert.equal(packageSummary(s.trucks),'1 Pallet / 1 Box / 2 Cartons');
+ assert.equal(packingBlocks(s.trucks[0]).length,4);
+ assert.throws(()=>importAllocations('boq_ref,qty,packageType\n1.3,1,Box',s,0),/pallet column/);
+});
+test('empty sample base saves as draft, cannot issue, no automatic prefix',async()=>{
+ const api=client(fixture());
+ const {data:s}=await api('','POST',{...order,lines:[sample],trucks:[{plate:'Test',loads:[{line:0,qty:1}]}]});
+ assert.equal(s.trucks[0].invoiceNo,'');
+ assert.equal(s.trucks[0].loads[0].packageType,'Box');
+ assert.equal((await api('/'+s.id+'/issue','POST',undefined,1)).status,400);
+});
+test('switching allocation type changes series, preserving manual numbers on later renders',async()=>{
+ const {alignSampleNumbers}=await import('../public/delivery.js');
+ const s={...order,numberBase:'770',sampleNumberBase:'880',trucks:[{loads:[{line:0}]},{loads:[{line:1}]}]};
+ alignSampleNumbers(s);
+ assert.deepEqual(s.trucks.map(t=>t.invoiceNo),['770.01','880.01']);
+ s.trucks.push({loads:[]});
+ alignSampleNumbers(s);
+ assert.equal(s.trucks[2].invoiceNo,'770.02');
+ s.trucks[2].loads.push({line:1});
+ alignSampleNumbers(s);
+ assert.equal(s.trucks[2].invoiceNo,'880.02');
+ s.trucks[2].invoiceNo='MANUAL-9';
+ alignSampleNumbers(s);
+ assert.equal(s.trucks[2].invoiceNo,'MANUAL-9');
+});
+test('assigning sample trucks in reverse order avoids duplicate suggestions',async()=>{
+ const {alignSampleNumbers}=await import('../public/delivery.js');
+ const s={...order,numberBase:'770',sampleNumberBase:'880',trucks:[{loads:[]},{loads:[]}]};
+ alignSampleNumbers(s);
+ s.trucks[1].loads=[{line:1}];alignSampleNumbers(s);
+ s.trucks[0].loads=[{line:1}];alignSampleNumbers(s);
+ assert.deepEqual(s.trucks.map(t=>t.invoiceNo),['880.02','880.01']);
 });

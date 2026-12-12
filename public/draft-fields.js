@@ -1,3 +1,4 @@
+import {sampleDelivery,sequenceBase,belongsToBase,truckNumberFields} from './delivery.js';
 import {digits} from './currency.js';
 export function unitPrice(value){
  const text=String(value??'').trim();
@@ -12,7 +13,12 @@ export function missingFields(s,dispatch=false){
   for(const k of ['ref','description','uom','qty','price'])need(l,k,'lines.'+i+'.');
   if(l.price!==''&&!new RegExp('^\\d{1,8}(\\.\\d{1,'+digits(s.currency)+'})?$').test(unitPrice(l.price)))fields.push('lines.'+i+'.price');
  });
+ const base=sequenceBase(s),sampleBase=s.sampleNumberBase?.trim();
+ if(sampleBase&&sampleBase.toLowerCase()===base?.toLowerCase())fields.push('sampleNumberBase');
  s.trucks.forEach((t,i)=>{
+  const sample=sampleDelivery(s,[t]);
+  if(sample&&t.loads.length&&!sampleBase)fields.push('sampleNumberBase');
+  for(const key of truckNumberFields)if(belongsToBase(t[key],sample?base:sampleBase))fields.push('trucks.'+i+'.'+key);
   const path='trucks.'+i+'.';need(t,'plate',path);if(dispatch)need(t,'driver',path);
   t.loads.forEach((a,j)=>{
    const prefix=path+'loads.'+j+'.';need(a,'qty',prefix);

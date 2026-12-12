@@ -1,7 +1,7 @@
 import {minor,formatMoney} from './currency.js';
 import {arabic,mirror,translate} from './arabic.js';
 import {invoiceItems,amountWords} from './delivery.js';
-import {physicalParts,packingBlocks} from './packing.js';
+import {physicalParts,packingBlocks,packageKey,packageSummary,packageLabel,hasPackages} from './packing.js';
 const defaultLetterhead='/smme-letterhead.png';
 function background(s){return picture(imageFor(s,'letterheadImage')||defaultLetterhead,0,0,width,height).replace('preserveAspectRatio="none"','preserveAspectRatio="xMidYMid meet"')}
 
@@ -39,7 +39,7 @@ const block=(x,y,lines,size=8,bold=false,step=10)=>lines.map((v,i)=>text(x,y+i*s
 function palletGroups(s){
  return s.trucks.flatMap(t=>{
   const groups=new Map();
-  for(const a of t.loads.flatMap(physicalParts)){const key=a.pallet||Symbol();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
+  for(const a of t.loads.flatMap(physicalParts)){const key=packageKey(a);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a)}
   return [...groups.values()]
  })
 }
@@ -52,7 +52,7 @@ function details(s,invoice,groups){
  const loads=groups.flat(),count=groups.filter(g=>g[0].pallet).length;
  const items=invoiceItems(s),totals=items.map(l=>l.amount);
  const subtotal=totals.reduce((a,b)=>a+b,0),hasVAT=s.vatRate!=null&&s.vatRate!=='',vat=Math.round(subtotal*Number(s.vatRate||0)/100);
- return {items,count,net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
+ return {items,count,packages:hasPackages(s.trucks),summary:packageSummary(s.trucks,s.printArabic),net:kg(loads,'netKg'),gross:kg(loads,'grossKg'),totals,subtotal,hasVAT,vat,total:subtotal+vat,
   title:(invoice?'Commercial Invoice No. ':'Packing List No. ')+(invoice?s.invoiceNo||'CI-'+s.orderNo:s.packingNo||'PL-'+s.orderNo)}
 }
 function heading(s,d,invoice,continued){
@@ -97,7 +97,7 @@ function heading(s,d,invoice,continued){
  }
  const declaration=wrap(s.originText,459,9);html+=block(71,y,declaration,9);y+=12+10*(declaration.length-1);
  html+=text(71,y,'Gross weight: '+(d.gross?d.gross+' kg':''),9)+text(298,y,'Net weight: '+(d.net?d.net+' kg':''),9);y+=12;
- const pieces=wrap('number/type of packing pieces: '+(s.pieces||(d.count?d.count+' pallets':'')),219,9);
+ const pieces=wrap('number/type of packing pieces: '+(s.pieces||(d.packages?d.summary:d.count?d.count+' pallets':'')),219,9);
  const hs=wrap('HS Code: '+(s.summaryHS||''),228,9);
  html+=block(71,y,pieces,9)+block(298,y,hs,9);y+=(invoice?11:6)+10*(Math.max(pieces.length,hs.length)-1);
  return {html,y,pageY}
@@ -137,7 +137,7 @@ export function companyForm(s,invoice,lang='en'){
  const rtl=lang==='ar';if(rtl)s={...arabic(s),printArabic:true};
  const groups=palletGroups(s),d=details(s,invoice,groups),x=invoice?74:71;
  const widths=invoice?[26,69,54,106,35,30,71,71]:[26,69,42,77,24,29,34,40,72,30,30];
- const full=widths.reduce((a,b)=>a+b,0),headers=['Ref.','HS Code','Country of Origin','Description','Qty','UOM',...(invoice?['Unit Price\n('+s.currency+')','Total Price\n('+s.currency+')']:['Dwg No.','Pallet No.','Dimension (mm)','Net (kgs)','Gross (kgs)'])];
+ const full=widths.reduce((a,b)=>a+b,0),headers=['Ref.','HS Code','Country of Origin','Description','Qty','UOM',...(invoice?['Unit Price\n('+s.currency+')','Total Price\n('+s.currency+')']:['Dwg No.',d.packages?'Package':'Pallet No.','Dimension (mm)','Net (kgs)','Gross (kgs)'])];
  const head=cells(rtl?headers.map(h=>h.split('\n').map(translate).join('\n')):headers,widths,true),pages=[];
  let body,y,pageY;
  function start(){
@@ -155,10 +155,10 @@ export function companyForm(s,invoice,lang='en'){
  }else{
   for(const truck of s.trucks)for(const group of packingBlocks(truck)){
    const parts=group.rows.map(entry=>entry.part);
-   const shared=[parts[0].pallet,[...new Set(parts.map(p=>p.dimensions).filter(Boolean))].join(' / '),kg(parts,'netKg'),kg(parts,'grossKg')];
+   const shared=[d.packages?packageLabel(parts[0],rtl):parts[0].pallet,[...new Set(parts.map(p=>p.dimensions).filter(Boolean))].join(' / '),kg(parts,'netKg'),kg(parts,'grossKg')];
    const rows=group.rows.map(({load,part,continuation})=>{
     const l=s.lines[load.line];
-    const pack=group.multipart?[part.pallet,part.dimensions,part.netKg,part.grossKg]:shared;
+    const pack=group.multipart?[d.packages?packageLabel(part,rtl):part.pallet,part.dimensions,part.netKg,part.grossKg]:shared;
     return cells([l.ref,l.hs,l.origin,part.partDescription||l.description,continuation?'':load.qty,continuation?'':load.packUom||(l.partCount?'Part':l.uom),part.drawing,...pack],widths)
    });
    const columns=group.multipart?[4,5]:[7,8,9,10];
@@ -188,7 +188,7 @@ export function companyForm(s,invoice,lang='en'){
   body+=block(x+5,y+12,spelled,8,true);y+=14+10*(spelled.length-1);
  }else{
   const w=[widths.slice(0,8).reduce((a,b)=>a+b,0),...widths.slice(8)];
-  const total=cells(['',d.count+' Pallets',d.net,d.gross],w);body+=drawRow(x,y,w,total,true);y+=total.h
+  const total=cells([d.packages?d.summary:'',d.packages?'':d.count+' Pallets',d.net,d.gross],w);ensure(total.h+signH+22);body+=drawRow(x,y,w,total,true);y+=total.h
  }
  y+=invoice?46:22;
  body+=box(x,y,full/2,signH)+box(x+full/2,y,full/2,signH)+text(x+5,y+10,'COMPANY STAMP:',9,true)+text(x+full/2+5,y+10,'SIGNATURE:',9,true);
@@ -220,7 +220,7 @@ function receiptForTruck(s,lang,truck){
  let y=Math.max(column(rtl?310:65,fields.slice(0,5)),column(rtl?65:310,fields.slice(5)))+10;
  const widths=[132,231,102],head=cells([label('No. & Kind of Packages','عدد ونوع الطرود'),label('Description of Goods','وصف البضائع'),label('Gross Weight','الوزن الإجمالي')],widths,true);
  body+=drawRow(65,y,widths,head,true);y+=head.h;
- const row=cells([s.pieces||(d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
+ const row=cells([s.pieces||(d.packages?packageSummary(s.trucks,rtl):d.count?d.count+' '+label('pallets','طبليات'):''),s.goods,d.gross?d.gross+' '+label('kg','كجم'):''],widths);
  body+=drawRow(65,y,widths,row,false);y+=row.h+1;
  const hasArtwork=imageFor(s,'stampImage')||imageFor(s,'signatureImage');
  const reserved=hasArtwork?markHeight/.9+8:0;
