@@ -1,3 +1,4 @@
+import {recordBin} from './record-bin.js';
 import {projectGuard,guardArgs} from './projects.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
@@ -9,9 +10,10 @@ const noChild="NOT EXISTS (SELECT 1 FROM shipments child WHERE coalesce(json_ext
 
 export async function recycle(req,env,admin){
  const path=new URL(req.url).pathname;
- const match=path.match(/^\/api\/recycle\/(outbound|inbound)(?:\/([a-f0-9-]{36}))?$/);
+ const match=path.match(/^\/api\/recycle\/(outbound|inbound|company|quote|customs)(?:\/([a-f0-9-]{36}))?$/);
  check(match,'Unknown Recycle Bin endpoint',404);
  const [,kind,id]=match, outbound=kind==='outbound',db=env.DB;
+ if(['company','quote','customs'].includes(kind))return recordBin(req,env,admin,kind,id);
  const table=outbound?'shipments':'inbound_shipments';
  if(!id&&req.method==='GET'){
   if(!outbound&&!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='inbound_shipments'").first())

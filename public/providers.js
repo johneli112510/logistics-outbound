@@ -1,3 +1,4 @@
+import {moveToBin} from './move-to-bin.js';
 // Develop by eligioardales.app
 import {esc as e} from './documents.js';
 import {dateField,dateFormData,enableCalendars} from './date-input.js';
@@ -43,7 +44,7 @@ async function home(tab=mode){
  const headers=providers?['Company','Contact','Coverage','Trade licence','Insurance','Status']:['Project / request','Shipment','Status','Estimate AED','Actual AED','LPO','Created by'];
  show('<div class="bar"><h1>Providers &amp; quotations</h1>'+btn(providers?'+ Add provider':'+ New comparison','new','primary')+'</div>'+
  '<div class="actions">'+['quote','company'].map(t=>btn((t==='quote'?'Quotation comparisons':'Provider directory')+' · '+records.filter(x=>x.kind===t).length,t,'tab '+(t===tab?'active':''))).join('')+'</div>'+
- '<section class="panel"><input class="search" type="search" placeholder="Search this list" aria-label="Search this list"><div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+ (providers?'<a href="/recycle.html?module=company">Deleted providers</a>':'')+'<section class="panel"><input class="search" type="search" placeholder="Search this list" aria-label="Search this list"><div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
  rows.map(r=>'<tr><td>'+btn(providers?r.name:r.title,'open-'+r.id)+'</td>'+(providers?'<td>'+[r.contact,r.email,r.phone].filter(Boolean).map(e).join('<br>')+'</td><td>'+e(r.coverage)+'</td><td>'+expiry(r.licence)+'</td><td>'+expiry(r.insurance)+'</td><td>'+(r.approved?'Approved':'Pending')+'</td>':
  '<td>'+e(r.outbound?'Outbound · '+r.shipment:r.inbound?'Inbound · '+r.shipment:'Standalone')+'</td><td><span class="tag">'+r.stage+'</span></td><td>'+(r.estimate==null?'—':money(r.estimate))+'</td><td>'+(r.actual==null?'—':money(r.actual))+'</td><td>'+e(r.lpo)+'</td><td>'+e(r.createdBy)+'</td>')+'</tr>').join('')+'</tbody></table></div>'+
  (rows.length?'':providers?'<p>Add a provider to start collecting quotations.</p>':'<p>Create a comparison for a project, inbound shipment or outbound delivery.</p>')+'</section>');
@@ -60,7 +61,18 @@ async function home(tab=mode){
 }
 const back=()=>{if(!dirty||confirm('Discard unsaved changes?'))return home()};
 const path=r=>base+'/'+mode+(r.id?'/'+r.id:'');
-const top=(r,title)=>btn('← Back','back')+'<div class="bar"><h1>'+e(title)+'</h1>'+(r.id?'<span>Created by '+e(r.createdBy)+'</span>':'')+'</div>';
+async function discardRecord(r){
+ const info=mode==='quote'?'Linked shipments and fields already copied to Inbound will remain unchanged.':'Providers used in active quotations must stay available.';
+ if(!await moveToBin(path(r),r,r.title||r.name,info))return;
+ dirty=false;
+ historyURL();
+ await home();
+ msg.textContent='Moved to the Recycle Bin.';
+}
+function historyURL(){
+ if(window.location?.search)window.history.replaceState(null,'','/providers.html');
+}
+const top=(r,title)=>'<div class="bar">'+btn('← Back','back')+(r.id&&(mode!=='company'||!r.approved||admin)?btn('Move to Recycle Bin','bin'):'')+'</div>'+'<div class="bar"><h1>'+e(title)+'</h1>'+(r.id?'<span>Created by '+e(r.createdBy)+'</span>':'')+'</div>';
 function company(r){
  const lock=r.approved&&!admin;
  show(top(r,r.name||'New provider')+'<form class="panel"><fieldset '+(lock?'disabled':'')+'><div class="grid">'+
@@ -68,7 +80,7 @@ function company(r){
  field('Service coverage','coverage',r.coverage)+field('Payment terms','terms',r.terms)+dateField('Trade licence expiry','licence',r.licence)+dateField('Insurance expiry','insurance',r.insurance)+
  (admin?select('Provider status','approved',[['no','Pending'],['yes','Approved']],r.approved?'yes':'no'):'<p>'+(r.approved?'Approved':'Pending administrator approval')+'</p>')+'</div></fieldset>'+
  (lock?'':'<div class="actions"><button class="primary">Save provider</button></div>')+'</form>'+history(r));
- root.onclick=ev=>{if(ev.target.dataset.act==='back')run(back)};
+ root.onclick=ev=>{if(ev.target.dataset.act==='back')run(back);if(ev.target.dataset.act==='bin')run(()=>discardRecord(r))};
  $('form').oninput=()=>dirty=true;
  $('form').onsubmit=ev=>{ev.preventDefault();run(async()=>{
   const b=Object.fromEntries(dateFormData($('form')));b.approved=b.approved==='yes';
@@ -183,6 +195,7 @@ function quote(r,delivery){
  root.onclick=ev=>{
   const a=ev.target.dataset.act;if(!a)return;
   if(a==='back')return run(back);
+  if(a==='bin')return run(()=>discardRecord(r));
   if(edit&&(a==='add'||a.startsWith('remove'))){
    if(a==='add'){
     if(rows.length>=10){msg.textContent='Maximum ten offers.';return}

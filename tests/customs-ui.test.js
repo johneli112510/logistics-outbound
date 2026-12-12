@@ -27,6 +27,10 @@ test('Customs dashboard, local case preview, creation, task save and reload',asy
   assert.match(root.innerHTML,/Download checklist CSV/);
   await submit('task/0',{status:'On hold',note:'Waiting for confirmation',owner:'tester'});
   assert.match(root.innerHTML,/Waiting for confirmation/);
-  await click('home');assert.match(get('#results').innerHTML,/Attention/);
+  assert.match(root.innerHTML,/Move to Recycle Bin/);
+  globalThis.confirm=()=>false;await click('bin');assert.match(root.innerHTML,/LOCAL-01/);
+  globalThis.confirm=()=>true;await click('bin');
+  assert.match(get('#results').innerHTML,/No matching cases/);
+  assert.equal((await (await fetch('/api/recycle/customs')).json()).items.length,1);
  }finally{globalThis.FormData=native}
 });

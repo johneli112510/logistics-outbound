@@ -1,3 +1,4 @@
+import {moveRecord} from './record-bin.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
 import {notify} from './notifications.js';
@@ -91,7 +92,7 @@ async function upload(req,bucket,id){
 async function* records(db){
  let after='';
  for(;;){
-  const {results}=await db.prepare("SELECT id,revision,updated,json_remove(body,'$.history') body FROM customs_cases WHERE id>? ORDER BY id LIMIT 50").bind(after).all();
+  const {results}=await db.prepare("SELECT id,revision,updated,json_remove(body,'$.history') body FROM customs_cases WHERE id>? AND json_extract(body,'$.deleted') IS NULL ORDER BY id LIMIT 50").bind(after).all();
   for(const row of results){
    after=row.id;
    yield {...JSON.parse(row.body),id:row.id,updated:row.updated,revision:row.revision};
@@ -127,9 +128,10 @@ export async function customs(req,env,actor,admin,json,ctx){
   }
   return Response.json({actor,admin,items:items.sort((a,b)=>b.updated.localeCompare(a.updated))});
  }
- const row=key&&await db.prepare('SELECT revision,body FROM customs_cases WHERE id=?').bind(key).first();
+ const row=key&&await db.prepare("SELECT revision,body FROM customs_cases WHERE id=? AND json_extract(body,'$.deleted') IS NULL").bind(key).first();
  check(!key||row,'Case missing.',404);
  const id=key||crypto.randomUUID(),rev=row?.revision||0,now=new Date().toISOString();
+ if(row&&req.method==='DELETE'&&!op)return moveRecord(req,db,'customs',key,row,actor,admin);
  const b=req.method==='POST'&&op!=='file'?await json(req,true):{};
  check(key||req.method==='POST','Invalid operation.',405);
  const r=row?JSON.parse(row.body):await create(db,b,actor);

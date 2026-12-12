@@ -1,7 +1,10 @@
 import {dubaiTime} from './dates.js';
 // Develop by eligioardales.app
 import {esc} from './documents.js';
-const moduleName=new URLSearchParams(location.search).get('module')==='inbound'?'inbound':'outbound';
+const requested=new URLSearchParams(location.search).get('module');
+const labels={outbound:'Outbound',inbound:'Inbound',quote:'Quotations',company:'Providers',customs:'Customs'};
+const moduleName=Object.hasOwn(labels,requested)?requested:'outbound';
+const moduleTitle=labels[moduleName];
 const endpoint='/api/recycle/'+moduleName;
 const el=id=>document.getElementById(id);
 el(moduleName).setAttribute('aria-current','page');
@@ -11,13 +14,13 @@ const ref=r=>(r.ref||'Untitled draft · '+r.id.slice(0,8))+(r.branchType?' · '+
 function render(){
  const term=el('search').value.trim().toLowerCase();
  const matches=rows.filter(r=>[ref(r),r.project,r.creator,r.actor,r.stage].join(' ').toLowerCase().includes(term));
- const headings=['Reference',moduleName==='outbound'?'Project':'Supplier','Status','Created by','Deleted by','Deleted (Dubai)','Actions'];
+ const headings=['Reference',({inbound:'Supplier',company:'Contact',quote:'Shipment'})[moduleName]||'Project','Status','Created by','Deleted by','Deleted (Dubai)','Actions'];
  el('items').innerHTML=matches.length?'<div class="scroll"><table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+matches.map(r=>{
   const values=[ref(r),r.project,r.purging?'Cleanup pending':r.stage,r.creator,r.actor,r.removed?dubaiTime(r.removed):''];
   const restore=r.purging?'':'<button data-op="restore">Restore</button>';
   const purge=admin?'<button class="purge" data-op="purge">'+(r.purging?'Retry cleanup':'Delete permanently')+'</button>':'';
   return '<tr data-id="'+esc(r.id)+'">'+values.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td><div class="bin-actions">'+restore+purge+'</div></td></tr>';
- }).join('')+'</tbody></table></div>':'<p class="empty">'+(term?'No matching records.':'No deleted '+moduleName+' shipments to restore.')+'</p>';
+ }).join('')+'</tbody></table></div>':'<p class="empty">'+(term?'No matching records.':'No deleted '+moduleTitle+' records to restore.')+'</p>';
 }
 async function request(path='',options={}){
  const response=await fetch(endpoint+path,options);
@@ -47,11 +50,11 @@ el('items').addEventListener('click',e=>{
  const purge=button.dataset.op==='purge';
  if(purge&&!admin)return;
  const name=ref(row);
- if(!confirm(purge?'Permanently delete '+name+' and its saved documents and delivery proofs? This cannot be undone.':'Restore '+name+' to '+moduleName+' shipments?'))return;
+ if(!confirm(purge?'Permanently delete '+name+' and any attached files? This cannot be undone.':'Restore '+name+' to '+moduleTitle+'?'))return;
  run(async()=>{
   await request('/'+row.id,{method:purge?'DELETE':'POST',headers:{'X-Logistics-Request':'1','If-Match':String(row.revision)}});
   await refresh();
-  return name+(purge?' permanently deleted.':' restored. Open '+moduleName+' shipments to view it.');
+  return name+(purge?' permanently deleted.':' restored. Open '+moduleTitle+' to view it.');
  });
 });
 el('search').addEventListener('input',render);

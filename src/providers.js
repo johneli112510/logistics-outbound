@@ -1,3 +1,4 @@
+import {moveRecord} from './record-bin.js';
 // Develop by eligioardales.app
 import {truckRoster} from '../public/delivery.js';
 import {check} from './model.js';
@@ -43,7 +44,7 @@ function covered(q,d){
 }
 async function deliverySummary(db,id){
  const d=await delivery(db,id);
- const {results}=await db.prepare("SELECT id,body FROM logistics_quotes WHERE kind='quote' AND json_extract(body,'$.outbound')=? ORDER BY updated DESC").bind(id).all();
+ const {results}=await db.prepare("SELECT id,body FROM logistics_quotes WHERE kind='quote' AND json_extract(body,'$.deleted') IS NULL AND json_extract(body,'$.outbound')=? ORDER BY updated DESC").bind(id).all();
  const quotes=results.map(row=>{
   const q=JSON.parse(row.body),winner=q.stage==='Approved'&&q.offers.find(o=>o.id===q.selected);
   return {id:row.id,title:q.title,stage:q.stage,trucks:q.trucks,current:covered(q,d),
@@ -110,16 +111,17 @@ export async function providers(req,env,actor,admin,json){
  await db.prepare('CREATE TABLE IF NOT EXISTS logistics_quotes (id TEXT PRIMARY KEY,kind TEXT,revision INTEGER,updated TEXT,body TEXT NOT NULL)').run();
  if(out)return deliverySummary(db,out[1]);
  async function read(type,key){
-  const row=await db.prepare('SELECT revision,body FROM logistics_quotes WHERE kind=? AND id=?').bind(type,key).first();
+  const row=await db.prepare("SELECT revision,body FROM logistics_quotes WHERE kind=? AND id=? AND json_extract(body,'$.deleted') IS NULL").bind(type,key).first();
   check(row,'Record not found.',404);
   return {...JSON.parse(row.body),id:key,revision:row.revision};
  }
  if(!kind&&method==='GET'){
-  const {results}=await db.prepare("SELECT id,kind,revision,CASE WHEN kind='company' THEN json_remove(body,'$.history') ELSE json_remove(body,'$.offers','$.history','$.reason') END AS body FROM logistics_quotes ORDER BY updated DESC").all();
+  const {results}=await db.prepare("SELECT id,kind,revision,CASE WHEN kind='company' THEN json_remove(body,'$.history') ELSE json_remove(body,'$.offers','$.history','$.reason') END AS body FROM logistics_quotes WHERE json_extract(body,'$.deleted') IS NULL ORDER BY updated DESC").all();
   return Response.json({admin,records:results.map(({body,...meta})=>({...JSON.parse(body),...meta}))});
  }
  check(kind&&(!op||kind==='quote')&&!!offerId===(op==='file'),'Invalid route.',404);
  const old=id?await read(kind,id):null;
+ if(method==='DELETE'&&old&&!op)return moveRecord(req,db,kind,id,old,actor,admin);
  const offer=offerId&&old.offers.find(x=>x.id===offerId);
  if(offerId)check(offer&&env.POD,'Check provider and POD bucket binding.');
  if(method==='GET'&&offer){
@@ -189,8 +191,12 @@ export async function providers(req,env,actor,admin,json){
  data.createdBy=old?.createdBy||actor;
  data.history=[...(old?.history||[]),{actor,at:now,action:op||(old?'Updated':'Created'),note:kind==='company'?(data.approved?'Approved':'Pending'):note}];
  const body=JSON.stringify(data);
- const guard=deliveryRevision?'EXISTS (SELECT 1 FROM shipments WHERE id=? AND revision=?)':'1';
+ const deliveryGuard=deliveryRevision?'EXISTS (SELECT 1 FROM shipments WHERE id=? AND revision=?)':'1';
+ const verifyProviders=kind==='quote'&&!op;
+ const guard=deliveryGuard+(verifyProviders?` AND NOT EXISTS(SELECT 1 FROM json_each(?) o WHERE NOT EXISTS
+  (SELECT 1 FROM logistics_quotes p WHERE p.kind='company' AND p.id=o.value AND json_extract(p.body,'$.deleted') IS NULL))`:'');
  const params=deliveryRevision?[data.outbound,deliveryRevision]:[];
+ if(verifyProviders)params.push(JSON.stringify(data.offers.map(o=>o.id)));
  if(old){
   const res=await db.prepare('UPDATE logistics_quotes SET body=?,revision=revision+1,updated=? WHERE id=? AND revision=? AND '+guard).bind(body,now,id,old.revision,...params).run();
   if(!res.meta.changes){if(file)await env.POD.delete(file);check(false,'Record changed. Reopen it.',409)}

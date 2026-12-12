@@ -31,4 +31,13 @@ test('Editor opens, calculates, saves and submits a provider offer via the Worke
  const data=await (await fetch('/api/providers/outbound/'+id)).json();
  assert.equal(data.quotes[0].trucks[0].plate,'TR1');
  assert.match(get('#matrix').innerHTML,/Local &lt;test&gt;/);
+ assert.match(root.innerHTML,/Move to Recycle Bin/);
+ globalThis.confirm=()=>false;await click('bin');
+ assert.match(root.innerHTML,/Approve selection/);
+ globalThis.confirm=()=>true;await click('bin');
+ assert.equal((await (await fetch('/api/recycle/quote')).json()).items.length,1);
+ await click('company');await click('open-'+p.id);
+ assert.match(root.innerHTML,/Move to Recycle Bin/);
+ await click('bin');
+ assert.equal((await (await fetch('/api/recycle/company')).json()).items.length,1);
 });

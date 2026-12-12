@@ -1,3 +1,4 @@
+import {moveToBin} from './move-to-bin.js';
 // Develop by eligioardales.app
 import {esc as e} from './documents.js';
 import {displayDate,dubaiTime} from './dates.js';
@@ -132,7 +133,7 @@ async function openCase(id,section=''){
  const r=await api(base+'/'+id);current=r;
  const {stage,remaining,alerts}=summary(r);
  const sections=['Preparation','Clearance','Follow-up'].map(phase=>'<h2>'+phase+'</h2>'+r.tasks.map((t,i)=>t.phase===phase?taskHTML(t,i,r):'').join('')).join('');
- replace('<div class="actions">'+back()+button('Download checklist CSV','checklist')+'</div><div class="bar"><h1>'+e(r.ref)+'</h1><span class="tag">'+e(stage)+'</span></div>'+
+ replace('<div class="actions">'+back()+button('Download checklist CSV','checklist')+button('Move to Recycle Bin','bin')+'</div><div class="bar"><h1>'+e(r.ref)+'</h1><span class="tag">'+e(stage)+'</span></div>'+
  '<p>'+e([r.kind,r.source.label,r.project,r.scope].filter(Boolean).join(' · '))+'<br>Created by '+e(r.createdBy)+' · Case owner '+e(r.owner)+'</p>'+
  (r.changed?'<p class="note-box">The source shipment changed or is unavailable. Review its details before relying on this checklist.</p>':'')+
  '<section class="panel"><h2 class="compact">'+e(r.from+' · '+r.start+' → '+r.to+' · '+r.end)+'</h2><p>'+e([r.mode,r.purpose,displayDate(r.date),r.transit&&'Via '+r.transit,r.terms,r.goods,r.origin,r.hs&&'HS '+r.hs,r.value&&r.currency+' '+r.value].filter(Boolean).join(' · '))+'</p>'+
@@ -148,6 +149,10 @@ function canLeave(){return !dirty||confirm('Discard unsaved changes?')}
 root.onclick=ev=>{
  const target=ev.target.closest('[data-action]');if(!target)return;
  const {action,key}=target.dataset;
+ if(action==='bin')return run(async()=>{
+  if(!await moveToBin(base+'/'+current.id,current,current.ref,'Case reminders stop while this record is in the bin. Linked shipments remain unchanged.'))return;
+  dirty=false;await home();msg.textContent='Case moved to the Recycle Bin.';
+ });
  if(action==='checklist')return exportCase(current);
  if(action==='export')return download();
  if(action==='filter'){filter=key;$('#view').value=key;highlight();renderList();return}
