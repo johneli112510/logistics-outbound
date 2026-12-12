@@ -1,3 +1,4 @@
+import {displayDate as date} from './dates.js';
 import {minor,formatMoney} from './currency.js';
 import {arabic,mirror,translate} from './arabic.js';
 import {invoiceItems,amountWords} from './delivery.js';
@@ -8,7 +9,7 @@ function background(s){return picture(imageFor(s,'letterheadImage')||defaultLett
 const width=595.28,height=841.89;
 const xml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 
-const date=v=>v?String(v).split('-').reverse().join('/'):'';
+
 const line=(x,y,x2,y2)=>'<line x1="'+x+'" y1="'+y+'" x2="'+x2+'" y2="'+y2+'" stroke="black" stroke-width=".55"/>';
 const box=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="black" stroke-width=".55"/>';
 const text=(x,y,value,size=8,bold=false,align='start')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+(bold?'bold':'normal')+'" text-anchor="'+align+'">'+xml(value)+'</text>';

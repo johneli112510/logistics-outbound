@@ -1,3 +1,4 @@
+import {displayDate} from './dates.js';
 // Develop by eligioardales.app
 import {truckRoster,remainingLines,units,partValue} from './delivery.js';
 import {fixed} from './currency.js';
@@ -47,7 +48,7 @@ function mapLines(chain){
  });
 }
 function heading(g,kind,label){
- const trucks=g.columns.map(c=>`<th class="${kind}" scope="col">D${esc(c.delivery)} · Main Truck ${c.number}<small>${esc(c.plate||'No plate')}</small><small>${esc(c.date)}</small></th>`).join('');
+ const trucks=g.columns.map(c=>`<th class="${kind}" scope="col">D${esc(c.delivery)} · Main Truck ${c.number}<small>${esc(c.plate||'No plate')}</small><small>${esc(displayDate(c.date))}</small></th>`).join('');
  return {top:`<th class="${kind}" scope="colgroup" colspan="${g.columns.length+1}">${label}</th>`,bottom:trucks+`<th class="${kind} subtotal" scope="col">Total</th>`};
 }
 function cells(g,id,parts,kind,total){

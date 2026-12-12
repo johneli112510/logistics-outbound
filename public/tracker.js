@@ -1,7 +1,10 @@
+import {dateField,dateFormData,enableCalendars} from './date-input.js';
+import {displayDate} from './dates.js';
 import {esc} from './documents.js';
 import {parse} from './csv.js';
 import {fields,totals} from './tracker-fields.js';
 const el=id=>document.getElementById(id);
+enableCalendars(window);
 let records=[],selected;
 async function call(rows){
  const response=await fetch('/api/inbound/tracker',rows?{method:'POST',headers:{'Content-Type':'application/json','X-Logistics-Request':'1'},body:JSON.stringify({rows})}:{});
@@ -14,7 +17,7 @@ function render(){
  const query=el('search').value.trim().toLowerCase();
  const filtered=records.filter(r=>['po','supplier','item','project','projectNo','awb'].some(k=>r[k].toLowerCase().includes(query)));
  el('results').innerHTML='<table><thead><tr>'+columns.map(([,label])=>'<th>'+label+'</th>').join('')+'<th></th></tr></thead><tbody>'+filtered.map(r=>{
-  const t=totals(r),data={...r,aed:t.aed?.toFixed(2),dutyEstimate:t.duty?.toFixed(2)};
+  const t=totals(r),data={...r,eta:displayDate(r.eta),received:displayDate(r.received),aed:t.aed?.toFixed(2),dutyEstimate:t.duty?.toFixed(2)};
   return '<tr>'+columns.map(([k])=>'<td>'+esc(data[k])+'</td>').join('')+'<td><button data-id="'+esc(r.id)+'">Open</button></td></tr>';
  }).join('')+'</tbody></table>';
 }
@@ -23,7 +26,7 @@ async function run(fn){try{el('feedback').textContent='';await fn()}catch(e){el(
 function edit(row={}){
  selected=row;
  const groups=[['Purchase order',0,9],['Project',9,13],['Logistics',13,19],['Receiving and storage',19,25]];
- el('fields').innerHTML=groups.map(([label,from,to])=>'<fieldset><legend>'+label+'</legend><div class="grid">'+fields.slice(from,to).map(([k,title,type])=>'<label>'+title+'<input name="'+k+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(row[k])+'"></label>').join('')+'</div></fieldset>').join('');
+ el('fields').innerHTML=groups.map(([label,from,to])=>'<fieldset><legend>'+label+'</legend><div class="grid">'+fields.slice(from,to).map(([k,title,type])=>type==='date'?dateField(title,k,row[k]):'<label>'+title+'<input name="'+k+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(row[k])+'"></label>').join('')+'</div></fieldset>').join('');
  el('editor').showModal();
 }
 el('search').oninput=render;
@@ -31,7 +34,7 @@ el('add').onclick=()=>edit();
 el('close').onclick=()=>el('editor').close();
 el('results').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;if(id)edit(records.find(r=>r.id===id))};
 el('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
- await call([{...selected,...Object.fromEntries(new FormData(e.target))}]);el('editor').close();await refresh();
+ await call([{...selected,...Object.fromEntries(dateFormData(e.target))}]);el('editor').close();await refresh();
 })};
 el('import').onchange=e=>run(async()=>{
  const file=e.target.files[0];if(!file)return;

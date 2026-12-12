@@ -1,3 +1,4 @@
+import {dubaiTime} from './dates.js';
 // Develop by eligioardales.app
 import {esc} from './documents.js';
 const moduleName=new URLSearchParams(location.search).get('module')==='inbound'?'inbound':'outbound';
@@ -6,13 +7,13 @@ const el=id=>document.getElementById(id);
 el(moduleName).setAttribute('aria-current','page');
 let rows=[],admin=false,busy=false;
 const ref=r=>(r.ref||'Untitled draft · '+r.id.slice(0,8))+(r.delivery?' · Delivery '+r.delivery:'');
-const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'});
+
 function render(){
  const term=el('search').value.trim().toLowerCase();
  const matches=rows.filter(r=>[ref(r),r.project,r.creator,r.actor,r.stage].join(' ').toLowerCase().includes(term));
  const headings=['Reference',moduleName==='outbound'?'Project':'Supplier','Status','Created by','Deleted by','Deleted (Dubai)','Actions'];
  el('items').innerHTML=matches.length?'<div class="scroll"><table><thead><tr>'+headings.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+matches.map(r=>{
-  const values=[ref(r),r.project,r.purging?'Cleanup pending':r.stage,r.creator,r.actor,r.removed?date.format(new Date(r.removed)):''];
+  const values=[ref(r),r.project,r.purging?'Cleanup pending':r.stage,r.creator,r.actor,r.removed?dubaiTime(r.removed):''];
   const restore=r.purging?'':'<button data-op="restore">Restore</button>';
   const purge=admin?'<button class="purge" data-op="purge">'+(r.purging?'Retry cleanup':'Delete permanently')+'</button>':'';
   return '<tr data-id="'+esc(r.id)+'">'+values.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td><div class="bin-actions">'+restore+purge+'</div></td></tr>';

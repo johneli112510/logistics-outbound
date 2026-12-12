@@ -1,7 +1,10 @@
+import {dateField,dateFormData,enableCalendars} from './date-input.js';
+import {displayDate} from './dates.js';
 // Develop by eligioardales.app
 import {shipmentGroups,totals} from './tracker-fields.js';
 import {esc} from './documents.js';
 const app=document.querySelector('#inbound'),feedback=document.querySelector('#feedback');
+enableCalendars(window);
 let shipment=null,signedInUser='';
 async function request(path='',body,method=body?'POST':'GET'){
  const headers={'X-Logistics-Request':'1'};
@@ -18,13 +21,13 @@ async function run(fn){
  try{await fn()}catch(e){feedback.textContent=e.message}finally{app.inert=false}
 }
 const button=(action,title)=>'<button type="button" data-action="'+action+'">'+title+'</button>';
-const field=(name,label,type='text',required=true)=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+(required?'required ':'')+(type==='number'?'min="1" max="100000000" step="1"':'maxlength="240"')+'></label>';
+const field=(name,label,type='text',required=true)=>type==='date'?dateField(label,name,'',required):'<label>'+label+'<input name="'+name+'" type="'+type+'" '+(required?'required ':'')+(type==='number'?'min="1" max="100000000" step="1"':'maxlength="240"')+'></label>';
 const table=(head,rows)=>'<div class="scroll"><table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 const row=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 async function list(){
  const shipments=await request();shipment=null;
  app.innerHTML='<div class="bar"><h1>Inbound shipments</h1>'+button('new','New inbound shipment')+'</div>'+
- (shipments.length?table(['Inbound reference','Supplier','Purchase order','Project','AWB / Delivery order','Expected arrival','Status','Created by'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','project','awb','eta','stage'].map(k=>esc(s[k])),esc(s.createdBy||'Not recorded')]))):'<p>No inbound shipments yet.</p>');
+ (shipments.length?table(['Inbound reference','Supplier','Purchase order','Project','AWB / Delivery order','Expected arrival','Status','Created by'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','project','awb','eta','stage'].map(k=>esc(k==='eta'?displayDate(s[k]):s[k])),esc(s.createdBy||'Not recorded')]))):'<p>No inbound shipments yet.</p>');
 }
 function line(){
  return '<div class="grid inbound-line">'+field('item','Item / BOQ reference')+field('description','Description')+field('uom','Unit')+field('expected','Expected quantity','number')+button('remove','Remove line')+'</div>';
@@ -33,11 +36,12 @@ function shipmentDetails(s={}){
  const saved=s.details||{}, amounts=totals(saved);
  const received=s.history?.at(-1)?.date;
  return shipmentGroups.map(([title,fields])=>'<details class="panel"><summary>'+title+'</summary><div class="grid">'+fields.map(([key,label,type])=>{
+  if(type==='date')return dateField(label,'detail-'+key,saved[key]);
   if(type==='calculated')return '<label>'+label+'<input data-estimated-duty readonly value="'+(amounts.duty?.toFixed(2)??'')+'"></label>';
   if(type==='textarea')return '<label class="inbound-wide">'+label+'<textarea name="detail-'+key+'" rows="5" maxlength="3000">'+esc(saved[key])+'</textarea></label>';
   return '<label>'+label+'<input name="detail-'+key+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" min="0" ':'')+'maxlength="240" value="'+esc(saved[key])+'"></label>';
  }).join('')+'</div>'+(title==='Logistics details'&&amounts.aed!=null?'<p>AED value '+amounts.aed.toFixed(2)+'</p>':'')+
- (title==='Receiving and storage'&&received?'<p>Latest recorded receipt '+esc(received)+'</p>':'')+'</details>').join('');
+ (title==='Receiving and storage'&&received?'<p>Latest recorded receipt '+esc(displayDate(received))+'</p>':'')+'</details>').join('');
 }
 function readDetails(data){
  return Object.fromEntries([...data].filter(([key])=>key.startsWith('detail-')).map(([key,value])=>[key.slice(7),value]));
@@ -49,9 +53,9 @@ function create(){
 function detail(s){
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,s.eta].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,displayDate(s.eta)].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
  (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
- (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(h.date),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
+ (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(displayDate(h.date)),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
 }
 app.addEventListener('input',e=>{
  const form=e.target.form,box=form?.querySelector('[data-estimated-duty]');
@@ -68,8 +72,9 @@ app.addEventListener('click',e=>{
  if(b.dataset.action==='remove'&&app.querySelectorAll('.inbound-line').length>1)b.closest('.inbound-line').remove();
 });
 app.addEventListener('submit',e=>{
- e.preventDefault();const form=e.target,data=new FormData(form);
+ e.preventDefault();const form=e.target;
  run(async()=>{
+  const data=dateFormData(form);
   if(form.id==='plan'){
    const body=Object.fromEntries(['reference','supplier','po','warehouse','eta'].map(k=>[k,data.get(k)]));
    body.details=readDetails(data);

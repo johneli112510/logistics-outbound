@@ -13,7 +13,7 @@ const third=next(second,truck('DXB-03',[0,2],[1,1,25]),truck('DXB-04',[0,1],[0,1
 const html=orderSummary(third,[first,second]);
 const row=(str,name)=>str.split('<tr>').find(r=>r.includes('>'+name+'<')).split('</tr>')[0].replace(/<small>/g,' ').replace(/<\/td>/g,'|').replace(/<[^>]+>/g,'').split('|').slice(1,-1);
 test('delivery number and truck number distinguish repeated truck labels',()=>{
- for(const label of ['D1 · Main Truck 1','D2 · Main Truck 1','D3 · Main Truck 1','D3 · Main Truck 2','DXB-04','2026-12-11'])assert.ok(html.includes(label));
+ for(const label of ['D1 · Main Truck 1','D2 · Main Truck 1','D3 · Main Truck 1','D3 · Main Truck 2','DXB-04','11/12/2026'])assert.ok(html.includes(label));
 });
 test('completed lines remain, samples excluded and repeated references stay separate',()=>{
  assert.deepEqual(row(html,'Done'),['1','1','–','1','–','–','0','0']);
