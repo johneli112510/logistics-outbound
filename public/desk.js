@@ -140,7 +140,7 @@ function truck(t,i,label){
   const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+packFields(part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
   return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+packFields(load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
- return '<details class="panel" data-fold="truck-'+i+'"><summary>'+label+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+mapFields(path,t,'opening','Truck opening',openings,'openingNote','Door or access notes')+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
+ return '<details class="panel" data-fold="truck-'+i+'"><summary>'+label+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+mapFields(path,t,'opening','Truck opening',openings,'openingNote','Door or access notes')+'<fieldset><legend>Truck map</legend><a href="/Truck-Mapping-Template.xlsx" download>Download Excel template</a><label>Import map for this truck (.xlsx)<input type="file" data-truck-map="'+i+'" accept=".xlsx"></label><small>Enter this plate in I4. Assign packages before importing. Review the matches before applying.</small></fieldset>'+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
 let past=null;
 function summaryPanel(){
@@ -219,7 +219,7 @@ function selectedIndexes(){
 }
 function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'+
  (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
- '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Complete one sheet per truck and upload under Delivery documents as Truck map. Loading lists print in English.</p>'}
+ '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Import each sheet in Draft under Truck allocations. To keep the original file, attach it under Delivery documents as Truck map. Loading lists print in English.</p>'}
 function output(s,n,idx){return n===3?receipt(s,printLanguage):n===0?documentHTML(s,n,idx):companyForm(s,n===2,printLanguage)}
 function editor(){const separate=s.branchType==='Sample';return choiceLists()+'<section class="panel"><h2>Delivery details</h2>'+grid(s.parentId||s.branchOf?['project','manager','customer','kind',...(s.parentId?[]:['currency']),'dispatch','eta']:['orderNo','projectCode','project','manager','customer','kind','currency','dispatch','eta'],s)+'</section><details '+(separate?'open ':'')+'data-fold="shipping"><summary>Shipping and document details</summary>'+
  '<fieldset><legend>Invoice and packing list header</legend>'+grid(['consignee','contact','shipper','po','invoiceLPO','clientNo','orderDate','issued','destination','terms','goods'],s)+'</fieldset>'+
@@ -381,7 +381,21 @@ window.addEventListener('desk-before-logout',e=>{
 });
 window.addEventListener('desk-signed-out',()=>{dirty=false});
 window.addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}});
-app.addEventListener('change',async e=>{if(e.target.hasAttribute('data-allocation-csv')){
+app.addEventListener('change',async e=>{if(e.target.dataset.truckMap!==undefined){
+ const input=e.target,file=input.files[0],i=Number(input.dataset.truckMap);
+ if(!file)return;
+ try{await run(async()=>{
+  const shipment=s,truck=s.trucks[i];
+  if(s.stage!=='Draft'||!truck)throw Error('Open a draft truck to import a map.');
+  const {importMap}=await import('./truck-map.js');
+  const result=await importMap(file,truck);
+  if(!result)return;
+  if(s!==shipment||s.stage!=='Draft'||s.trucks[i]!==truck)throw Error('Truck changed. Reopen the map.');
+  Object.assign(truck,{opening:result.copy.opening,openingNote:result.copy.openingNote,loads:result.copy.loads});
+  dirty=true;render();notice(result.count+' packages mapped for '+truck.plate+'. Save the draft to keep these changes.');
+ })}finally{input.value=''}
+ return
+}if(e.target.hasAttribute('data-allocation-csv')){
  const input=e.target,file=input.files[0];if(!file)return;
  await run(async()=>{
   if(file.size>450000)throw Error('CSV exceeds 450 KB');

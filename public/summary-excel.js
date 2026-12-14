@@ -2,11 +2,11 @@
 import {displayDate,dubaiTime} from './dates.js';
 // Store UTF-8 XML parts in a ZIP without compression. No external scripts or services.
 const encode=s=>new TextEncoder().encode(s);
-const crcTable=Array.from({length:256},(_,n)=>{
+export const crcTable=Array.from({length:256},(_,n)=>{
  for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);
  return n;
 });
-function zip(files){
+export function zip(files){
  const blocks=[],directory=[];
  let offset=0,length=0;
  const bytes=(...fields)=>new Uint8Array(fields.flatMap(([v,n])=>Array.from({length:n},(_,i)=>(v>>>(8*i))&255)));
