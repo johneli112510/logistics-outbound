@@ -2,10 +2,15 @@ export const fields=[
  ['poDate','PO date','date'],['po','PO number'],['supplier','Supplier'],['currency','Currency'],['amount','Amount','number'],['item','Item reference'],['eta','ETA','date'],['orderedBy','Ordered by'],['poRemarks','PO remarks'],['projectNo','Project number'],['project','Project name'],['manager','Project manager'],['leader','Project team leader'],['incoterms','Incoterms'],['duty','Duty to pay?'],['rate','Exchange rate to AED','number'],['provider','Logistics provider'],['awb','AWB / Delivery order'],['logisticsRemarks','Logistics remarks'],['received','Received date','date'],['storage','Storage area'],['posted','Invoice posted'],['released','Released to project?'],['receivingRemarks','Receiving remarks'],['inboundRef','Inbound shipment reference']
 ];
 export function totals(row){
- const a=Number(row.amount),r=Number(row.rate);
- if(!row.amount||!row.rate||!Number.isFinite(a*r))return {};
- const rounded=n=>Math.round(n*100)/100;
- return {aed:rounded(a*r),duty:row.duty?.toLowerCase()==='yes'?rounded(a*r*.05):0};
+ // Compute at full decimal precision and round once to fils, including half-fils.
+ const parts=[row.amount,row.rate].map(v=>String(v??'').trim());
+ if(parts.some(v=>v.length>240||!/^\d+(?:\.\d+)?$/.test(v)))return {};
+ const [amount,rate]=parts.map(v=>BigInt(v.replace('.','')));
+ const scale=10n**BigInt(parts.reduce((sum,v)=>sum+(v.split('.')[1]?.length||0),0));
+ const rounded=factor=>Number((amount*rate*factor+scale/2n)/scale)/100;
+ const aed=rounded(100n);
+ if(!Number.isFinite(aed))return {};
+ return {aed,duty:String(row.duty||'').trim().toLowerCase()==='yes'?rounded(5n):0};
 }
 
 export const shipmentGroups=[

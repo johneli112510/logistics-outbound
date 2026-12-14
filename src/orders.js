@@ -85,6 +85,7 @@ export async function nextDelivery(db,s,now,actor,parentRevision){
   const find=()=>db.prepare('SELECT body,revision FROM shipments WHERE order_no=?').bind(key).first();
   const previous=await find();if(previous)return {...JSON.parse(previous.body),revision:previous.revision};
   const next={...s,createdBy:actor,id:crypto.randomUUID(),parentId:s.id,delivery:(s.delivery||1)+1,stage:'Draft',events:[],lines:remainingLines(s),trucks:[],invoiceNo:'',packingNo:'',dispatch:'',eta:'',issued:'',pieces:'',originals:'',snapshot:null,issuedAt:null,signatureImage:''};
+  check(next.lines.length,'No outstanding order quantities. For samples or additional work, create a linked draft under Project monitoring.',409);
   next.numberBase=sequenceBase(s);
   next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,false).split('.').at(-1))-1]));
   next.sampleStartBase=s.sampleNumberBase||'';

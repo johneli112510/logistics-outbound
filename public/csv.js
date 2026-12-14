@@ -19,7 +19,7 @@ export const importLines=text=>parse(text,columns,columns,200);
 const allocationColumns=['boq_ref','qty','packUom','drawing','pallet','dimensions','netKg','grossKg','partDescription','percent','packageType','packageNo'];
 export function allocationTemplate(lines){
  const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
- return '\uFEFF'+[allocationColumns,...lines.filter(l=>l.ref).map(l=>allocationColumns.map((_,i)=>i===0?quote(l.ref):''))].map(row=>row.join(',')).join('\r\n')+'\r\n';
+ return '\uFEFF'+[allocationColumns,...lines.filter(l=>l.ref).map(l=>allocationColumns.map((_,i)=>i===0?quote(String(l.ref).replace(/^(\s*[=+@-])/,"'$1")):''))].map(row=>row.join(',')).join('\r\n')+'\r\n';
 }
 export function importAllocations(text,s,index){
  const rows=parse(text,['boq_ref','qty'],allocationColumns,400);
@@ -29,8 +29,12 @@ export function importAllocations(text,s,index){
  for(const [i,row] of rows.entries()){
   if(!row.qty&&Object.entries(row).every(([k,v])=>k==='boq_ref'||!v))continue;
   const fail=msg=>{throw Error('Allocation CSV row '+(i+2)+': '+msg)};
+  if(/^'[=+@-]/.test(row.boq_ref)&&s.lines.some(l=>l.ref.trim()===row.boq_ref.slice(1))){
+   if(s.lines.some(l=>l.ref.trim()===row.boq_ref))fail('Ambiguous escaped reference. Assign manually.');
+   row.boq_ref=row.boq_ref.slice(1);
+  }
   const matches=s.lines.map((l,j)=>l.ref.trim()===row.boq_ref&&row.boq_ref?j:-1).filter(j=>j!==-1);
-  if(matches.length!==1)fail(matches.length?'BOQ reference is ambiguous':'Unknown BOQ reference '+row.boq_ref);
+  if(matches.length!==1)fail(matches.length?'BOQ reference is ambiguous: '+row.boq_ref+'. Matches '+matches.slice(0,5).map(n=>'line '+(n+1)+' ('+String(s.lines[n].description||'').slice(0,50)+')').join(', ')+'. Assign manually or correct the references.':'Unknown BOQ reference '+row.boq_ref);
   const line=matches[0],item=s.lines[line];
   if(row.packageType||row.packageNo){
    if(!item.sample)fail('Use the pallet column for order lines');
@@ -75,4 +79,20 @@ export function importAllocations(text,s,index){
  if(!loads.length)throw Error('Enter quantities for the BOQ references to import.');
  if(s.trucks[index].loads.length+loads.length>400)throw Error('Maximum 400 allocations per truck');
  return loads;
+}
+
+export function overlappingRefs(lines,incoming){
+ const seen=new Set(lines.map(l=>l.ref.trim())),duplicates=new Set();
+ for(const l of incoming){
+  const key=l.ref.trim();
+  if(key&&seen.has(key))duplicates.add(key);
+  seen.add(key);
+ }
+ return [...duplicates];
+}
+export function repeatLoads(existing,incoming){
+ const key=a=>JSON.stringify([a.line,Number(a.qty),Number(a.percent||0),
+  ...[a,...(a.parts||[])].map(p=>[p.pallet,p.drawing,p.partDescription].map(v=>String(v||'').trim().toUpperCase()))]);
+ const seen=new Set(existing.map(key));
+ return incoming.some(a=>{const id=key(a);if(seen.has(id))return true;seen.add(id);return false});
 }

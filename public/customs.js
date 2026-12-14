@@ -198,7 +198,11 @@ root.onsubmit=ev=>{
   if(file&&current.tasks[+op.split('/')[1]].file&&!confirm('Replace the saved evidence file?'))return;
   const result=await api(op==='create'?base:base+'/'+current.id+'/'+op,file?data.get('file'):Object.fromEntries(data),current?.revision);
   dirty=false;
-  await openCase(result.id,op.includes('/')?'task-'+op.split('/')[1]:op==='details'?'movement':'');
+  try{await openCase(result.id,op.includes('/')?'task-'+op.split('/')[1]:op==='details'?'movement':'')}
+  catch{
+   replace(back()+'<p>Saved successfully. Reopen the case to see the latest version before making another change.</p>');
+   msg.textContent='Saved, but the updated case could not be loaded.';return;
+  }
   msg.textContent='Saved · '+current.ref;
  });
 };

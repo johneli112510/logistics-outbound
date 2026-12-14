@@ -22,7 +22,9 @@ export async function printRegister(db,s,method,input,sequenceKind,scopeQuery){
  const {kind,entries}=input||{};
  check([1,2,3].includes(kind)&&Array.isArray(entries)&&entries.length>0&&entries.length<=s.trucks.length,'Invalid print selection');
  const scopes=new Set(),numbers=new Set();
- for(const {scope,number} of entries){
+ for(const entry of entries){
+  check(entry&&typeof entry==='object'&&!Array.isArray(entry),'Invalid print entry');
+  const {scope,number}=entry;
   check(typeof scope==='string'&&/^\d+(,\d+)*$/.test(scope),'Invalid truck selection');
   const indexes=scope.split(',').map(Number);
   check(indexes.every((i,j)=>i<s.trucks.length&&(!j||i>indexes[j-1])),'Invalid truck selection');

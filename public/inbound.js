@@ -6,12 +6,36 @@ import {esc} from './documents.js';
 const app=document.querySelector('#inbound'),feedback=document.querySelector('#feedback');
 enableCalendars(window);
 let shipment=null,signedInUser='';
+const dirtyForms=new Set();
+const canLeave=()=>!dirtyForms.size||confirm('Discard unsaved inbound changes?');
+window.addEventListener('beforeunload',event=>{
+ if(dirtyForms.size||app.inert){event.preventDefault();event.returnValue=''}
+});
+window.addEventListener('desk-before-logout',event=>{if(app.inert||!canLeave())event.preventDefault()});
+window.addEventListener('desk-signed-out',()=>dirtyForms.clear());
+function redisplay(saved,submitted){
+ // Preserve any other section the receiver was editing, including invalid dates.
+ dirtyForms.delete(submitted.id);
+ const keep=[...dirtyForms].map(id=>app.querySelector('#'+id)).filter(Boolean);
+ detail(saved);
+ for(const old of keep){
+  const fresh=app.querySelector('#'+old.id);
+  if(!fresh)continue;
+  const fields=[...old.querySelectorAll('input,textarea,select')];
+  const next=[...fresh.querySelectorAll('input,textarea,select')];
+  fields.forEach((field,i)=>{if(next[i]&&field.name===next[i].name)next[i].value=field.value});
+  const folds=fresh.querySelectorAll('details');
+  old.querySelectorAll('details').forEach((el,i)=>{if(folds[i])folds[i].open=el.open});
+ }
+ feedback.textContent=(submitted.id==='receive'?'Receipt recorded.':'Shipment details saved.')+(keep.length?' The other section still has unsaved changes.':'');
+}
 async function request(path='',body,method=body?'POST':'GET'){
  const headers={'X-Logistics-Request':'1'};
  if(body){headers['Content-Type']='application/json';if(shipment)headers['If-Match']=String(shipment.revision)}
  const response=await fetch('/api/inbound'+path,{method,headers,body:body?JSON.stringify(body):undefined});
  if(!path&&method==='GET'&&response.ok)signedInUser=decodeURIComponent(response.headers.get('X-Logistics-User')||'');
- const data=await response.json();
+ let data;
+ try{data=await response.json()}catch{throw Error('Could not confirm the inbound request. Check receipt history before retrying.')}
  if(!response.ok)throw Error(data.error||'Request failed');
  return data;
 }
@@ -25,7 +49,7 @@ const field=(name,label,type='text',required=true)=>type==='date'?dateField(labe
 const table=(head,rows)=>'<div class="scroll"><table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 const row=cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
 async function list(){
- const shipments=await request();shipment=null;
+ const shipments=await request();shipment=null;dirtyForms.clear();
  app.innerHTML='<div class="bar"><h1>Inbound shipments</h1>'+button('new','New inbound shipment')+'</div>'+
  (shipments.length?table(['Inbound reference','Supplier','Purchase order','Project','AWB / Delivery order','Expected arrival','Status','Created by'],shipments.map(s=>row(['<button data-id="'+esc(s.id)+'">'+esc(s.reference)+'</button>',...['supplier','po','project','awb','eta','stage'].map(k=>esc(k==='eta'?displayDate(s[k]):s[k])),esc(s.createdBy||'Not recorded')]))):'<p>No inbound shipments yet.</p>');
 }
@@ -58,18 +82,21 @@ function detail(s){
  (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(displayDate(h.date)),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
 }
 app.addEventListener('input',e=>{
+ if(e.target.form)dirtyForms.add(e.target.form.id);
  const form=e.target.form,box=form?.querySelector('[data-estimated-duty]');
  if(!box)return;
  box.value=totals(readDetails(new FormData(form))).duty?.toFixed(2)??'';
 });
 app.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(app.inert)return;
+ if((b.dataset.id||['list','new','delete'].includes(b.dataset.action))&&!canLeave())return;
  if(b.dataset.id)run(async()=>detail(await request('/'+b.dataset.id)));
  if(b.dataset.action==='delete'&&confirm('Move '+shipment.reference+' to the Recycle Bin? Only saved changes can be restored.'))run(async()=>{await request('/'+shipment.id,{},'DELETE');await list();feedback.textContent='Shipment moved to the Recycle Bin.'});
  if(b.dataset.action==='list')run(list);
  if(b.dataset.action==='new')create();
- if(b.dataset.action==='add')app.querySelector('#lines').insertAdjacentHTML('beforeend',line());
- if(b.dataset.action==='remove'&&app.querySelectorAll('.inbound-line').length>1)b.closest('.inbound-line').remove();
+ if(b.dataset.action==='add'){dirtyForms.add('plan');app.querySelector('#lines').insertAdjacentHTML('beforeend',line())}
+ if(b.dataset.action==='remove'&&app.querySelectorAll('.inbound-line').length>1){dirtyForms.add('plan');b.closest('.inbound-line').remove()}
 });
 app.addEventListener('submit',e=>{
  e.preventDefault();const form=e.target;
@@ -79,10 +106,10 @@ app.addEventListener('submit',e=>{
    const body=Object.fromEntries(['reference','supplier','po','warehouse','eta'].map(k=>[k,data.get(k)]));
    body.details=readDetails(data);
    body.lines=[...form.querySelectorAll('.inbound-line')].map(el=>Object.fromEntries([...el.querySelectorAll('input')].map(i=>[i.name,i.type==='number'?Number(i.value):i.value])));
-   detail(await request('',body));
+   detail(await request('',body));dirtyForms.clear();
   }else if(form.id==='shipment-details'){
-   detail(await request('/'+shipment.id+'/details',readDetails(data)));feedback.textContent='Shipment details saved.';
-  }else detail(await request('/'+shipment.id+'/receive',{reference:data.get('reference'),date:data.get('date'),quantities:data.getAll('qty').map(Number)}));
+   redisplay(await request('/'+shipment.id+'/details',readDetails(data)),form);
+  }else redisplay(await request('/'+shipment.id+'/receive',{reference:data.get('reference'),date:data.get('date'),quantities:data.getAll('qty').map(Number)}),form);
  });
 });
 run(list);

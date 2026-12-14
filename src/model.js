@@ -15,6 +15,10 @@ export const packFields=['pallet','dimensions','netKg','grossKg','drawing','pack
 const clean=(o,keys)=>Object.fromEntries(keys.map(k=>[k,field(o?.[k]??'',k==='description'?500:240)]));
 function validDate(d){check(!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d),'Invalid date')}
 export function draft(input,previous,partial=false){
+  const record=(value,label)=>{
+   check(value&&typeof value==='object'&&!Array.isArray(value),'Invalid '+label);
+  };
+  record(input,'shipment');
   const absent=v=>partial&&(v==null||String(v).trim()==='');
   const must=(v,label)=>absent(v)?'':required(v,label);
   const s=clean(input,headers);
@@ -28,7 +32,7 @@ export function draft(input,previous,partial=false){
   check(s.sampleNumberBase.length<=50&&s.numberBase.length<=50,'Document number base exceeds 50 characters');
   check(Array.isArray(input.lines)&&input.lines.length<=200,'Maximum 200 order and sample lines');
   if(s.vatRate)decimal(s.vatRate,2,100,'VAT rate');
-  s.lines=input.lines.map((o,i)=>{const l=clean(o,lineFields);must(l.description,'Description');must(l.ref,'Reference');must(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,digits(s.currency),99999999,'approved line amount');l.qty=absent(o.qty)?'':decimal(o.qty,3,100000,'quantity');check(absent(l.qty)||l.qty>0,'Quantity must be positive');l.price=absent(o.price)?'':decimal(unitPrice(o.price),digits(s.currency),99999999,'unit price');
+  s.lines=input.lines.map((o,i)=>{record(o,"order line "+(i+1));const l=clean(o,lineFields);must(l.description,'Description');must(l.ref,'Reference');must(l.uom,'Unit');l.netAmount=field(String(o.netAmount??''));if(l.netAmount)decimal(l.netAmount,digits(s.currency),99999999,'approved line amount');l.qty=absent(o.qty)?'':decimal(o.qty,3,100000,'quantity');check(absent(l.qty)||l.qty>0,'Quantity must be positive');l.price=absent(o.price)?'':decimal(unitPrice(o.price),digits(s.currency),99999999,'unit price');
   if(o.partCount){
    l.partCount=Number(o.partCount);
    check((absent(l.qty)||l.qty===1)&&!o.sample&&Number.isInteger(l.partCount)&&l.partCount>=2&&l.partCount<=10000,'Part delivery requires one ordered unit and at least two whole parts.');
@@ -38,7 +42,7 @@ export function draft(input,previous,partial=false){
   if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,digits(s.currency),1000000,'declared unit value')}
   return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
-  s.trucks=input.trucks.map(o=>{const t=clean(o,truckFields);if(typeof o.sampleTruck==='boolean')t.sampleTruck=o.sampleTruck;validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
+  s.trucks=input.trucks.map(o=>{record(o,"truck");const t=clean(o,truckFields);if(typeof o.sampleTruck==='boolean')t.sampleTruck=o.sampleTruck;validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{record(a,"truck allocation");const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
     check(absent(p.qty)||Number.isInteger(p.qty),'Delivery quantity must be a whole number');
     if(s.lines[a.line].partCount){
       check((absent(p.qty)||p.qty===1)&&!a.parts?.length,'Assign each staged part separately with quantity 1.');
@@ -48,6 +52,7 @@ export function draft(input,previous,partial=false){
     }
     const parts=a.parts??[];
     check(Array.isArray(parts)&&parts.length<=100,'Use up to 100 additional parts per allocation');
+    parts.forEach(part=>record(part,'packing part'));
     p.parts=parts.map(part=>clean(part,['drawing','pallet','dimensions','netKg','grossKg','partDescription']));
     if(s.lines[a.line].sample){
       [p,...p.parts].forEach((part,i)=>{
@@ -67,6 +72,15 @@ export function draft(input,previous,partial=false){
     check((partial&&s.trucks.some(t=>t.loads.some(a=>a.line===i&&absent(a.percent))))||(count===l.partCount)===(points===10000),'Final part and 100% billing must coincide for '+l.ref);
   });
   alignSampleNumbers({...s,sequenceStarts:previous?.sequenceStarts,sampleStarts:previous?.sampleStarts,sampleStartBase:previous?.sampleStartBase},false);
+  for(const [field,name] of Object.entries({invoiceNo:'invoice',packingNo:'packing list',receiptNo:'delivery receipt'})){
+   const used=new Map();
+   s.trucks.forEach((t,i)=>{
+    const key=t[field].trim().toUpperCase();
+    if(!key)return;
+    check(!used.has(key),'Duplicate '+name+' number '+t[field]+'. Check vehicles '+used.get(key)+' and '+(t.plate||'#'+(i+1))+'.');
+    used.set(key,t.plate||'#'+(i+1));
+   });
+  }
   if(!partial&&previous?.stage!=='Issued'){
    const base=sequenceBase(s);
    check(!s.sampleNumberBase||s.sampleNumberBase.toLowerCase()!==base?.toLowerCase(),'Use a different document number base for samples');

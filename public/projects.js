@@ -14,9 +14,11 @@ export function projects(rows){
    root=parent;
   }
   if(!groups.has(root.id))groups.set(root.id,{root,items:[],updated:row.updated});
-  groups.get(root.id).items.push(row);
+  const group=groups.get(root.id);
+  group.items.push(row);
+  if(row.updated && (!group.updated||row.updated>group.updated))group.updated=row.updated;
  }
- return [...groups.values()];
+ return [...groups.values()].sort((a,b)=>String(b.updated||'').localeCompare(String(a.updated||'')));
 }
 const code=r=>r.projectCode||r.orderNo||'Draft '+r.id.slice(0,8);
 const name=r=>r.branchType?r.branchType+' · '+r.branchRef:'Main';

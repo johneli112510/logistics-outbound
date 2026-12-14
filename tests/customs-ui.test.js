@@ -38,6 +38,18 @@ test('Customs dashboard, local case preview, creation, task save and reload',asy
   assert.match(root.innerHTML,/Not Required → Completed/);
   assert.match(root.innerHTML,/→ 12\/12\/2026/);
   assert.match(root.innerHTML,/Move to Recycle Bin/);
+  const normal=globalThis.fetch;
+  let savedUrl;
+  globalThis.fetch=async(url,opts={})=>{
+   if(!opts.method||opts.method==='GET'){savedUrl=url;throw Error('Interrupted reload')}
+   return normal(url,opts);
+  };
+  await submit('task/0',{status:'Pending',owner:'tester'});
+  assert.match(root.innerHTML,/Saved successfully/);
+  assert.doesNotMatch(root.innerHTML,/Save task/);
+  globalThis.fetch=normal;
+  assert.equal((await (await fetch(savedUrl)).json()).tasks[0].status,'Pending');
+  root.onclick({target:{closest:()=>({dataset:{action:'open',key:savedUrl.split('/').at(-1)}})}});await wait();
   globalThis.confirm=()=>false;await click('bin');assert.match(root.innerHTML,/LOCAL-01/);
   globalThis.confirm=()=>true;await click('bin');
   assert.match(get('#results').innerHTML,/No matching cases/);

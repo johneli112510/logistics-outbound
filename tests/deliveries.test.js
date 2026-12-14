@@ -47,8 +47,10 @@ test('two dated deliveries, partial value, FOC, snapshots, duplicates, retry, ba
  assert.deepEqual((await api(url+'/documents')).data,original);
  assert.equal((await api(url+'/dispatch','POST',{dispatch:'2026-12-10',trucks:[{driver:'First',type:'',phone:''}]},2)).status,200);
  assert.deepEqual((await api(url+'/documents')).data,original);
- const complete=(await api(child+'/next','POST')).data;assert.equal(complete.lines.length,0);
- const sampleOnly={...complete,lines:[sample],trucks:[{plate:'Courier',driver:'Driver',loads:[{line:0,qty:1}]}]};
+ assert.equal((await api(child+'/next','POST')).status,409);
+ const complete=(await api(url+'/branch','POST',{type:'Sample',ref:'S-TEST'},3)).data;
+ assert.equal(complete.branchType,'Sample');assert.equal(complete.lines.length,0);
+ const sampleOnly={...complete,customer:'Buyer',consignee:'Office',destination:'Site',lines:[sample],trucks:[{plate:'Courier',driver:'Driver',loads:[{line:0,qty:1}]}]};
  assert.equal((await api('/'+complete.id,'PUT',sampleOnly,1)).status,200);
  const bill=companyForm(sampleOnly,true);assert.match(bill,/Zero UAE dirhams only/);assert.doesNotMatch(bill,/Cabinet/);
 });
@@ -214,7 +216,7 @@ test('one ordered unit ships as three whole parts billed at 25/25/50 percent',as
   assert.ok(sheets[0].includes('Component '+(i+1)));
   saved=await api(path+'/next','POST');
   if(i<2){assert.equal(saved.data.lines[0].qty,1);assert.equal(saved.data.lines[0].priorParts,i+1)}
-  else assert.equal(saved.data.lines.length,0);
+  else {assert.equal(saved.status,409);assert.match(saved.data.error,/No outstanding/)}
  }
 });
 test('manual truck references and packing pieces survive issue and advance on the next delivery',async()=>{

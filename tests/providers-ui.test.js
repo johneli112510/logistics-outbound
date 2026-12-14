@@ -34,7 +34,12 @@ test('Editor opens, calculates, saves and submits a provider offer via the Worke
  assert.match(root.innerHTML,/Move to Recycle Bin/);
  globalThis.confirm=()=>false;await click('bin');
  assert.match(root.innerHTML,/Approve selection/);
- globalThis.confirm=()=>true;await click('bin');
+ globalThis.confirm=()=>true;
+ set('note','Please verify freight');await click('return');
+ assert.match(root.innerHTML,/Please verify freight/);assert.match(root.innerHTML,/Submit for approval/);
+ await click('submit');set('note','Checked rate');await click('approve');
+ assert.match(root.innerHTML,/Checked rate/);assert.match(root.innerHTML,/Save LPO/);
+ await click('bin');
  assert.equal((await (await fetch('/api/recycle/quote')).json()).items.length,1);
  await click('company');await click('open-'+p.id);
  assert.match(root.innerHTML,/Move to Recycle Bin/);

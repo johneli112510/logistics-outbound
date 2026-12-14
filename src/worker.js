@@ -80,7 +80,7 @@ async function route(req,env,ctx){
     check(live,'Delivery unavailable',404);
     return attachments(req,env,actor,...files.slice(1));
   }
-  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(return-to-draft|dispatch|next|branch|issue|documents|print-register))?$/);
+  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(events|pod)\/(\d+)|\/(return-to-draft|dispatch|next|branch|issue|documents|print-register))?$/);
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);
   let s=JSON.parse(row.body);const op=m[2]||m[4],idx=Number(m[3]);
   check(!s.deleted,'Document deleted',404);
@@ -134,11 +134,12 @@ async function route(req,env,ctx){
   else if(op==='dispatch'&&method==='POST'){
     if(s.stage==='Issued'&&Object.keys(action).length){
       const ops=action;
-      check(Array.isArray(ops.trucks)&&ops.trucks.length===s.trucks.length,'Truck list has changed');
+      check(Array.isArray(ops.trucks)&&ops.trucks.length===s.trucks.length&&ops.trucks.every(t=>t&&typeof t==="object"&&!Array.isArray(t)),'Truck list has changed');
       const changed=draft({...s,dispatch:ops.dispatch,trucks:s.trucks.map((t,i)=>({...t,driver:ops.trucks[i].driver,phone:ops.trucks[i].phone,type:ops.trucks[i].type}))},s);
       s.dispatch=changed.dispatch;
       changed.trucks.forEach((t,i)=>{for(const key of ['driver','phone','type'])s.trucks[i][key]=t[key]})
     }
+    if(s.stage==='Issued')draft(s,s);
     dispatch(s);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now,group);s.events.push({at:now,actor,status:'Dispatched',note:'Delivery dispatched'})}
   else if(op==='events'&&method==='POST'){
     const form=await req.formData(),file=form.get('proof');let pod=null;

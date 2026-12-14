@@ -203,7 +203,7 @@ function quote(r,delivery){
    }else rows.splice(+a.slice(6),1);
    dirty=true;matrix();return;
   }
-  if(a!=='cost'&&dirty){msg.textContent='Save your changes first.';return}
+  if(dirty && a!=='cost' && !(review && ['return','approve'].includes(a))){msg.textContent='Save your changes first.';return}
   if(a.startsWith('file')){
    const i=a.slice(4),picker=$('#upload'+i);
    picker.onchange=()=>{const f=picker.files[0];if(f)run(()=>save('file/'+rows[i].id,f))};

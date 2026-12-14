@@ -22,10 +22,12 @@ function details(input={}){
  return result;
 }
 function plan(input){
+ check(input&&typeof input==='object','Invalid shipment');
  const supplier=value(input.supplier,'supplier'),po=value(input.po,'purchase order'),reference=value(input.reference,'inbound reference');
  const warehouse=value(input.warehouse,'receiving location'),eta=input.eta?date(input.eta,'expected arrival'):'';
  check(Array.isArray(input.lines)&&input.lines.length&&input.lines.length<=200,'Enter 1–200 item lines');
  const lines=input.lines.map(l=>{
+  check(l&&typeof l==='object','Invalid expected item');
   const item=value(l.item,'item'),description=value(l.description,'description'),uom=value(l.uom,'unit');
   check(Number.isSafeInteger(l.expected)&&l.expected>0&&l.expected<=100000000,'Enter a positive whole expected quantity');
   return {item,description,uom,expected:l.expected,received:0};
