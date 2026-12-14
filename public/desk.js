@@ -5,7 +5,8 @@ import {displayDate,dubaiTime,isoDate} from './dates.js';
 import {dateField,enableCalendars,validateDates} from './date-input.js';
 import {packagingTypes} from './packing.js';
 // Develop by eligioardales.app
-import {orderSummary} from './order-summary.js';
+import {workbook} from './summary-excel.js';
+import {matrix,fullTable,readSeries} from './order-summary.js';
 import {currencyCodes} from './currency.js';
 import {unitPrice,missingFields} from './draft-fields.js';
 import {shippingChoices,itemChoices} from './saved-fields.js';
@@ -135,32 +136,61 @@ function truck(t,i,label){
  return '<details class="panel" data-fold="truck-'+i+'"><summary>'+label+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
 let past=null;
-function balance(){
- if(!s.parentId){past=null;return orderSummary(s)}
- if(past?.id!==s.parentId){
-  const state=past={id:s.parentId,records:[],message:'Loading previous trucks…'};
-  (async()=>{
-   const seen=new Set([s.id]),records=[];
-   try{
-    let id=state.id;
-    while(id){
-     if(seen.has(id))throw Error('Invalid history');
-     seen.add(id);
-     const record=await api('/'+encodeURIComponent(id));
-     if(record.id!==id||!Array.isArray(record.lines)||!Array.isArray(record.trucks))throw Error('Missing history');
-     if(state!==past||s?.parentId!==state.id)return;
-     records.unshift(record);
-     id=record.parentId;
-    }
-    state.records=records;
-    state.message='';
-   }catch{state.message='Previous trucks unavailable. Showing carried totals only. Reload shipment to retry.'}
-   const panel=document.querySelector('#draft-balance');
-   if(panel&&past===state&&s?.parentId===state.id)panel.innerHTML=balance();
-  })();
- }
- return orderSummary(s,past.records,past.message);
+function summaryPanel(){
+ return app.querySelector('#draft-balance');
 }
+function balance(){
+ const controls='<div class="actions">'+btn('summary-excel','Download Excel','',true)+btn('summary-refresh','Refresh summary')+'</div>';
+ if(!s.id)return controls+fullTable(matrix([s],s));
+ if(past?.current!==s){
+  past={current:s};
+  void refreshSummary();
+ }
+ if(past.error)return controls+'<p role="alert">'+esc(past.error)+' Full summary unavailable. Export paused.</p>';
+ if(!past.series)return controls+'<p>Loading all deliveries…</p>';
+ try{
+  return controls+'<p class="muted">All deliveries in this order series, including draft allocations. Viewing D'+esc(s.delivery||1)+'. Updated '+esc(past.time)+' Dubai time.</p>'+fullTable(matrix(past.series,s));
+ }catch{return controls+'<p role="alert">Order lines could not be matched across deliveries. Check delivery history before exporting.</p>'}
+}
+async function refreshSummary(download=false){
+ if(!s)return;
+ const current=s,state=past?.current===s?past:(past={current:s});
+ if(state.pending&&!download)return;
+ const token=state.pending={};
+ try{
+  const series=await readSeries(current,api,state.series);
+  if(current!==s||state!==past||token!==state.pending)return;
+  const model=matrix(series,current);
+  state.error='';state.series=series;state.time=dubaiTime(new Date());
+  if(download){
+   const url=URL.createObjectURL(workbook(model,dirty||!s.id));
+   const a=document.createElement('a');
+   a.href=url;a.download='Order-summary-'+String(s.projectCode||s.orderNo||'Draft').replace(/[^a-z0-9_.-]/gi,'_')+'.xlsx';
+   a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+ }catch(error){
+  if(token===state.pending)state.error=error.message;
+ }finally{
+  if(state===past&&current===s&&token===state.pending){
+   state.pending=null;
+   const panel=summaryPanel();
+   if(panel){
+    const old=panel.querySelector('.truck-summary');
+    const left=old?.scrollLeft||0,top=old?.scrollTop||0;
+    panel.innerHTML=balance();
+    const next=panel.querySelector('.truck-summary');
+    if(next){next.scrollLeft=left;next.scrollTop=top}
+   }
+  }
+ }
+}
+function checkOpenSummary(){
+ if(!busy&&!document.hidden&&s?.id&&app.querySelector('details[data-fold="balance"][open]'))void refreshSummary();
+}
+app.addEventListener('toggle',e=>{if(e.target.dataset?.fold==='balance'&&e.target.open)checkOpenSummary()},true);
+window.addEventListener('focus',checkOpenSummary);
+if(typeof window.setInterval==='function')window.setInterval(checkOpenSummary,45000);
+
 function lineEditor(l,i){
  const prefix='lines.'+i+'.';
  return '<div class="load">'+grid(l.sample?[...columns,'descriptionAr','declared']:[...columns,'descriptionAr','netAmount','partCount'],l,prefix)+(l.sample?'<label><input type="checkbox" data-path="'+prefix+'foc" '+(l.foc?'checked':'')+'> Free of charge</label>':'')+btn('dropLine',l.sample?'Remove sample':'Remove line',i)+'</div>'
@@ -317,7 +347,7 @@ app.addEventListener('input',e=>{const p=e.target.dataset.path;if(!p)return;e.ta
    }
  }});
  return
-}const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.dataset.uaeDate!==undefined?(isoDate(e.target.value)??e.target.value):e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount','plate','dispatch','price','netAmount','currency'].includes(key))summary.innerHTML=balance()});
+}const keys=p.split('.'),key=keys.pop();const o=keys.reduce((a,k)=>a[k],s);o[key]=e.target.dataset.uaeDate!==undefined?(isoDate(e.target.value)??e.target.value):e.target.type==='checkbox'?e.target.checked:key==='line'?Number(e.target.value):e.target.value;dirty=true;const summary=document.querySelector('#draft-balance');if(summary&&['qty','line','ref','description','percent','partCount','plate','dispatch','price','netAmount','currency','project','projectCode','orderNo','destination'].includes(key))summary.innerHTML=balance()});
 enableCalendars(window);
 window.addEventListener('desk-before-logout',e=>{
  if(dirty&&!confirm('Log out and discard unsaved shipment changes?'))e.preventDefault();
@@ -352,6 +382,7 @@ app.addEventListener('click',e=>{
  input.focus();
 });
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;run(async()=>{const a=b.dataset.action,arg=b.dataset.arg,i=Number(arg);
+ if(a==='summary-excel'||a==='summary-refresh'){await refreshSummary(a==='summary-excel');return}
  if(['back','reload','open'].includes(a)&&dirty&&!confirm('Discard unsaved changes?'))return;
  if(a==='next'&&dirty)throw Error('Save or reload your changes first.');
  if(['open','new','next','reload'].includes(a)){combined=false;checkedTrucks=new Set([0])}

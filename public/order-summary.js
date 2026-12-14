@@ -88,3 +88,79 @@ export function orderSummary(s,history=[],message=''){
  }).join('');
  return (message?'<p role="status">'+esc(message)+'</p>':'')+`<div class="scroll truck-summary" tabindex="0"><table aria-label="Order quantities by delivery and truck"><thead><tr><th rowspan="2">Ref.</th><th rowspan="2">Item</th><th rowspan="2">Ordered</th>${a.top}${b.top}<th class="leftover" rowspan="2">Remaining</th></tr><tr>${a.bottom}${b.bottom}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+
+// Scope by parent links only. Branches have separate BOQs even when project codes match.
+export async function readSeries(current,api,cache=[]){
+ if(!current.id)return [current];
+ const index=await api('');
+ const live=new Map(index.map(row=>[row.id,row]));
+ const checked=live.get(current.id);
+ if(!checked||checked.revision!==current.revision)throw Error('This delivery changed. Check your unsaved changes and reload the shipment before exporting.');
+ const seen=new Set();
+ let root=checked;
+ while(root.parentId){
+  if(seen.has(root.id)||!live.has(root.parentId))throw Error('Incomplete delivery history. Reload the project.');
+  seen.add(root.id);root=live.get(root.parentId);
+ }
+ const chain=[],saved=new Map(cache.map(r=>[r.id,r]));
+ seen.clear();
+ while(root){
+  if(seen.has(root.id))throw Error('Delivery links are inconsistent.');
+  seen.add(root.id);
+  let item=root.id===current.id?current:saved.get(root.id);
+  if(!item||item.revision!==root.revision)item=await api('/'+encodeURIComponent(root.id));
+  if(item.id!==root.id||item.revision!==root.revision)throw Error('Deliveries changed. Refresh the summary.');
+  chain.push(item);
+  const children=index.filter(r=>r.parentId===root.id);
+  if(children.length>1)throw Error('Conflicting delivery links. Check the project.');
+  root=children[0];
+ }
+ return chain;
+}
+export function matrix(series,view){
+ const chain=mapLines(series),first=series[0];
+ const groups=chain.map(entry=>{
+  const s=entry.shipment;
+  return {...group([entry]),label:'D'+(s.delivery||1)+' · '+s.stage,view:s===view,dispatch:displayDate(s.dispatch),destination:s.destination||''};
+ });
+ const all=group(chain).totals;
+ const rows=[];
+ first.lines.forEach((line,id)=>{
+  if(line.sample)return;
+  const parts=Number(line.partCount)||0;
+  const ordered=line.orderedQty??line.qty;
+  const value=v=>parts?(v?.count||0)+' part'+(v?.count===1?'':'s')+' · '+(v?.points||0)/100+'%':(v?.qty||0)/1000;
+  const cells=groups.flatMap(g=>[...g.columns.map(c=>c.values.has(id)?value(c.values.get(id)):0),value(g.totals.get(id))]);
+  const sum=all.get(id)||zero();
+  let left=(units(ordered)-sum.qty)/1000,detail='';
+  if(parts){
+   left=parts-sum.count;
+   detail=(sum.points/100)+'% allocated';
+   const l={...line,price:unitPrice(line.price)};
+   if(l.price!==''&&/^\d+(\.\d{1,3})?$/.test(l.price)&&(!l.netAmount||/^\d+(\.\d{1,3})?$/.test(l.netAmount))&&Number(l.qty)){
+    const amount=partValue(l,10000,first.currency)-partValue(l,sum.points,first.currency);
+    detail+=' · '+first.currency+' '+fixed(amount,first.currency)+' left';
+   }
+  }
+  rows.push({ref:line.ref,description:line.description,ordered:parts?'1 unit / '+parts+' parts':ordered,cells,total:value(sum),left:parts?left+' part'+(left===1?'':'s'):left,detail,over:left<0});
+ });
+ return {groups,rows,project:[first.projectCode,first.project,first.orderNo,first.branchRef].filter(Boolean).join(' · ')};
+}
+export function fullTable(model){
+ let top='',bottom='';
+ const classes=[];
+ for(const g of model.groups){
+  const cls=g.view?'now':'past';
+  top+='<th scope="colgroup" class="'+cls+'" colspan="'+(g.columns.length+1)+'">'+esc(g.label)+(g.view?' (viewing)':'')+'</th>';
+  for(const c of g.columns){
+   classes.push(cls);
+   bottom+='<th class="'+cls+'">Main Truck '+c.number+'<small>'+esc(c.plate||'No plate')+'</small><small>'+esc(displayDate(c.date))+'</small></th>';
+  }
+  classes.push(cls+' subtotal');
+  bottom+='<th class="'+cls+' subtotal">Total'+(!g.columns.length?'<small>No main trucks</small>':'')+'</th>';
+ }
+ const body=model.rows.map(r=>'<tr><th scope="row">'+esc(r.ref)+'</th><td>'+esc(r.description)+'</td><td>'+esc(r.ordered)+'</td>'+
+  r.cells.map((v,i)=>'<td class="'+classes[i]+'">'+(v===0&&!classes[i].includes('subtotal')?'–':esc(v))+'</td>').join('')+
+  '<td class="subtotal">'+esc(r.total)+'</td><td class="leftover '+(r.over?'over':'')+'">'+esc(r.left)+'<small>'+esc(r.detail)+'</small></td></tr>').join('');
+ return '<div class="scroll truck-summary" tabindex="0"><table aria-label="All deliveries by truck"><thead><tr><th rowspan="2">Ref.</th><th rowspan="2">Item</th><th rowspan="2">Ordered</th>'+top+'<th rowspan="2">Total allocated</th><th rowspan="2">Remaining</th></tr><tr>'+bottom+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+}
