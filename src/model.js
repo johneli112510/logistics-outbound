@@ -1,4 +1,4 @@
-import {packagingTypes} from '../public/packing.js';
+import {packagingTypes,openings,stackOptions} from '../public/packing.js';
 import {digits} from '../public/currency.js';
 import {unitPrice} from '../public/draft-fields.js';
 import {partProgress,alignSampleNumbers,sampleDelivery,sequenceBase,belongsToBase,truckNumberFields} from '../public/delivery.js';
@@ -10,8 +10,8 @@ function decimal(v,places,max,label){
 }
 export const headers=['sampleNumberBase','numberBase','orderNo','project','projectCode','manager','customer','shipper','consignee','destination','contact','terms','payment','reverseCharge','dispatch','eta','currency','kind','originals','goods','po','invoiceNo','packingNo','clientNo','orderDate','issued','originText','summaryHS','pieces','vatRate','invoiceLPO','logoImage','footerImage','letterheadImage','stampImage','signatureImage','shipperAr','consigneeAr','destinationAr','customerAr','goodsAr','termsAr','originAr','wordsAr','clearingFrom','clearingTo','transportMode'];
 export const lineFields=['ref','hs','origin','description','uom','descriptionAr'];
-export const truckFields=['invoiceNo','packingNo','receiptNo','pieces','dispatch','plate','driver','phone','type','transportMode','clearingFrom','clearingTo'];
-export const packFields=['pallet','dimensions','netKg','grossKg','drawing','packUom'];
+export const truckFields=['opening','openingNote','invoiceNo','packingNo','receiptNo','pieces','dispatch','plate','driver','phone','type','transportMode','clearingFrom','clearingTo'];
+export const packFields=['mapPosition','stackable','pallet','dimensions','netKg','grossKg','drawing','packUom'];
 const clean=(o,keys)=>Object.fromEntries(keys.map(k=>[k,field(o?.[k]??'',k==='description'?500:240)]));
 function validDate(d){check(!d||/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d),'Invalid date')}
 export function draft(input,previous,partial=false){
@@ -42,7 +42,7 @@ export function draft(input,previous,partial=false){
   if(o.sample===true){l.sample=true;l.foc=o.foc===true;l.declared=String(o.declared??'');if(l.declared)decimal(l.declared,digits(s.currency),1000000,'declared unit value')}
   return l});
   check(Array.isArray(input.trucks)&&input.trucks.length<=25,'Maximum 25 trucks');
-  s.trucks=input.trucks.map(o=>{record(o,"truck");const t=clean(o,truckFields);if(typeof o.sampleTruck==='boolean')t.sampleTruck=o.sampleTruck;validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{record(a,"truck allocation");const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
+  s.trucks=input.trucks.map(o=>{record(o,"truck");const t=clean(o,truckFields);check(!t.opening||openings.includes(t.opening),'Invalid truck opening');if(typeof o.sampleTruck==='boolean')t.sampleTruck=o.sampleTruck;validDate(t.dispatch);must(t.plate,'Vehicle number');check(Array.isArray(o.loads)&&o.loads.length<=400,'Invalid truck loads');t.loads=o.loads.map(a=>{record(a,"truck allocation");const p=clean(a,packFields);check(Number.isInteger(a.line)&&s.lines[a.line],'Select an order line');p.line=a.line;p.qty=absent(a.qty)?'':decimal(a.qty,3,100000,'load quantity');check(absent(p.qty)||p.qty>0,'Load quantity must be positive');
     check(absent(p.qty)||Number.isInteger(p.qty),'Delivery quantity must be a whole number');
     if(s.lines[a.line].partCount){
       check((absent(p.qty)||p.qty===1)&&!a.parts?.length,'Assign each staged part separately with quantity 1.');
@@ -53,7 +53,7 @@ export function draft(input,previous,partial=false){
     const parts=a.parts??[];
     check(Array.isArray(parts)&&parts.length<=100,'Use up to 100 additional parts per allocation');
     parts.forEach(part=>record(part,'packing part'));
-    p.parts=parts.map(part=>clean(part,['drawing','pallet','dimensions','netKg','grossKg','partDescription']));
+    p.parts=parts.map(part=>clean(part,['mapPosition','stackable','drawing','pallet','dimensions','netKg','grossKg','partDescription']));
     if(s.lines[a.line].sample){
       [p,...p.parts].forEach((part,i)=>{
        const type=(i?parts[i-1]:a).packageType;
@@ -61,6 +61,7 @@ export function draft(input,previous,partial=false){
        check(packagingTypes.includes(part.packageType),'Invalid sample packaging type');
       });
     }
+    for(const part of [p,...p.parts])check(!part.stackable||stackOptions.includes(part.stackable),'Invalid stackable option');
     p.partDescription=field(a.partDescription??'');
     for(const part of [p,...p.parts])for(const k of ['netKg','grossKg'])if(part[k])decimal(part[k],3,99999999,'weight in kg');
     return p});return t});

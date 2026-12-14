@@ -3,7 +3,7 @@ import {projectHome,projectPanel} from './projects.js';
 import {operation,shipmentResponse} from './response.js';
 import {displayDate,dubaiTime,isoDate} from './dates.js';
 import {dateField,enableCalendars,validateDates} from './date-input.js';
-import {packagingTypes} from './packing.js';
+import {packagingTypes,openings,stackOptions} from './packing.js';
 // Develop by eligioardales.app
 import {workbook} from './summary-excel.js';
 import {matrix,fullTable,readSeries} from './order-summary.js';
@@ -14,7 +14,7 @@ import {companyForm,receipt} from './forms.js';
 import {truckRoster,alignSampleNumbers,sampleDelivery,nextTruckNumber,truckNumberFields,truckShipment,combinedShipment} from './delivery.js';
 import {columns,overlappingRefs,repeatLoads,importLines,allocationTemplate,importAllocations} from './csv.js';
 const app=document.querySelector('#app'),msg=document.querySelector('#msg'),paper=document.querySelector('#paper');
-import {esc,labels,docs,documentHTML,printableArchive} from './documents.js';
+import {esc,labels,docs,loadingNumbers,documentHTML,printableArchive} from './documents.js';
 const defaultShipper='Store Makers Interiors LLC\nDubai, United Arab Emirates\nTRN No. 100000327500003';
 let artwork=[],printLanguage='en';
 let choices={};let previewType=1,attestationPrinting=false;
@@ -116,6 +116,10 @@ function fleetStatus(){
   list.filter(r=>r.truck.status==='Delivered').length+' of '+list.length+' delivered';
  return '<p><strong>Main trucks · '+progress(main)+'</strong> &nbsp; | &nbsp; Sample trucks · '+progress(sample)+'</p>';
 }
+function mapFields(base,object,selectKey,title,choices,textKey,caption){
+ return '<div class="grid"><label>'+title+'<select data-path="'+base+selectKey+'">'+options(['',...choices],object[selectKey])+'</select></label>'+
+  '<label>'+caption+'<input maxlength="240" data-path="'+base+textKey+'" value="'+esc(object[textKey])+'"></label></div>';
+}
 function truck(t,i,label){
  const path='trucks.'+i+'.';
  const loads=t.loads.map((load,j)=>{
@@ -123,6 +127,9 @@ function truck(t,i,label){
   const choice=s.lines.map((l,n)=>'<option value="'+n+'" '+(load.line===n?'selected':'')+'>'+esc((n+1)+' · '+(l.sample?'Sample · ':'')+l.ref+' '+l.description)+'</option>').join('');
   const keys=['drawing','pallet','dimensions','netKg','grossKg','partDescription'];
   function packFields(part,base){
+   return packageInputs(part,base)+mapFields(base,part,'stackable','Stackable?',stackOptions,'mapPosition','Map position (e.g. 03 Left, lower)');
+  }
+  function packageInputs(part,base){
    if(!s.lines[load.line]?.sample)return grid(keys,part,base);
    part.packageType ||= part.pallet?'Pallet':'Box';
    return '<div class="grid">'+field('drawing',part.drawing,base+'drawing')+
@@ -133,7 +140,7 @@ function truck(t,i,label){
   const parts=(load.parts||[]).map((part,k)=>'<fieldset><legend>Part '+(k+2)+'</legend>'+packFields(part,prefix+'parts.'+k+'.')+btn('dropPart','Remove part',id+','+k)+'</fieldset>').join('');
   return '<div class="load"><div class="grid"><label>Order line<select data-path="'+prefix+'line">'+choice+'</select></label>'+field('qty',load.qty,prefix+'qty')+(Number(s.lines[load.line]?.partCount)>0?field('percent',load.percent,prefix+'percent'):'')+field('packUom',load.packUom,prefix+'packUom')+'</div><fieldset><legend>Part 1</legend>'+packFields(load,prefix)+'</fieldset>'+parts+'<div class="actions">'+btn('part','Add packing part',id)+btn('dropLoad','Remove allocation',id)+'</div></div>'
  }).join('');
- return '<details class="panel" data-fold="truck-'+i+'"><summary>'+label+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
+ return '<details class="panel" data-fold="truck-'+i+'"><summary>'+label+(t.plate?' · '+esc(t.plate):'')+'</summary>'+grid(['plate','driver','phone','type','dispatch'],{...t,dispatch:t.dispatch||s.dispatch},path)+mapFields(path,t,'opening','Truck opening',openings,'openingNote','Door or access notes')+btn('allocation-template','Download truck allocation CSV template',i)+'<label>Import truck allocation CSV<input type="file" data-allocation-csv="'+i+'" accept=".csv,text/csv"></label>'+loads+'<fieldset><legend>Truck document details</legend>'+grid([...truckNumberFields,'pieces'],t,path)+'</fieldset><div class="actions">'+btn('load','Assign order line',i)+btn('dropTruck','Remove truck',i)+'</div><fieldset><legend>Delivery receipt details</legend>'+'<div class="grid">'+receiptKeys.map(k=>receiptDropdown(k,t,i)).join('')+'</div>'+'</fieldset></details>' 
 }
 let past=null;
 function summaryPanel(){
@@ -210,7 +217,9 @@ function selectedIndexes(){
  if(!indexes.length)throw Error('Select at least one truck to preview or print.');
  return indexes;
 }
-function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'}
+function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'+
+ (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
+ '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Complete one sheet per truck and upload under Delivery documents as Truck map. Loading lists print in English.</p>'}
 function output(s,n,idx){return n===3?receipt(s,printLanguage):n===0?documentHTML(s,n,idx):companyForm(s,n===2,printLanguage)}
 function editor(){const separate=s.branchType==='Sample';return choiceLists()+'<section class="panel"><h2>Delivery details</h2>'+grid(s.parentId||s.branchOf?['project','manager','customer','kind',...(s.parentId?[]:['currency']),'dispatch','eta']:['orderNo','projectCode','project','manager','customer','kind','currency','dispatch','eta'],s)+'</section><details '+(separate?'open ':'')+'data-fold="shipping"><summary>Shipping and document details</summary>'+
  '<fieldset><legend>Invoice and packing list header</legend>'+grid(['consignee','contact','shipper','po','invoiceLPO','clientNo','orderDate','issued','destination','terms','goods'],s)+'</fieldset>'+
@@ -283,8 +292,21 @@ async function printDoc(n,idx,clean=false){
  const legacy=Array.isArray(archive)&&s.trucks.length>1;
  if(legacy&&indexes.length!==s.trucks.length)throw Error('This older delivery has one combined document. Select every truck to reprint the issued original.');
  if(legacy&&!confirm('Print the original combined document for all trucks?'))return;
- const combine=combined&&indexes.length>1;
- const pages=(legacy||combine?[0]:indexes).map(i=>{
+ const combine=n!==0&&combined&&indexes.length>1;
+ let refs;
+ if(n===0){
+  if(indexes.some(i=>!s.trucks[i]?.loads.length))throw Error('Assign items to each selected truck before printing the loading list.');
+  const path='/'+s.id+'/print-register';
+  const history=s.id?await api(path):[];
+  const scope=indexes.join(',');
+  let suggestion='';
+  if(s.id&&combined&&indexes.length>1&&!history.some(r=>r.kind===1&&r.scope===scope)){
+   const sequence=await api(path+'?sequence=1&scope='+scope);
+   if(sequence.base)suggestion=sequence.base+'.'+String(sequence.next).padStart(2,'0');
+  }
+  refs=loadingNumbers(s,indexes,combined,history,suggestion);
+ }
+ const pages=(legacy||combine?[0]:indexes).map((i,j)=>{
   if(renderIssued)return renderIssued(archive,combine?indexes:[i],slot);
   if(combine&&!legacy){
     if(archive){
@@ -294,7 +316,7 @@ async function printDoc(n,idx,clean=false){
     }
     return output(combinedShipment(clean?{...s,stage:'Print'}:s,indexes),n);
   }
-  if(!archive)return n===0?documentHTML(s,0,i):output(truckShipment(clean?{...s,stage:'Print'}:s,i),n);
+  if(!archive)return n===0?documentHTML(s,0,i,refs[j]):output(truckShipment(clean?{...s,stage:'Print'}:s,i),n);
   if(archive.format==='truck-v1')return archive.sheets[6*i+slot];
   return archive[slot];
  });

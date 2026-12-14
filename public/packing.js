@@ -69,3 +69,6 @@ export function packageSummary(trucks,rtl=false){
   return n+' '+(rtl||n===1||type==='Loose'?label:type==='Box'?'Boxes':label+'s');
  }).join(' / ');
 }
+
+export const openings=['Rear','Left side','Right side','Both sides','Rear + left','Rear + right','Rear + both sides','Top','Other'];
+export const stackOptions=['Yes','No','Check'];

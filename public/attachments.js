@@ -2,7 +2,7 @@
 import {esc} from './documents.js';
 import {dubaiTime} from './dates.js';
 import {shipmentResponse} from './response.js';
-const types=['Attested invoice','Attested packing list','Certificate of origin','Attestation certificate','Delivery receipt','Customs declaration','Customer approval','Purchase order','Other document'];
+const types=['Attested invoice','Attested packing list','Certificate of origin','Attestation certificate','Delivery receipt','Customs declaration','Customer approval','Purchase order','Truck map','Other document'];
 export function documentPanels(s){
  if(!s.id)return '<p>Save the draft to attach project or delivery documents.</p>';
  return ['project','delivery'].map(scope=>{

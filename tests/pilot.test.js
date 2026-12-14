@@ -34,9 +34,9 @@ test('authenticated order, conflicts, allocations, dispatch, proof and closure',
 });
 import {documentHTML} from '../public/documents.js';
 test('three document layouts use saved quantities, escaped text, stable references and rounded currency',()=>{
- const s={id:'1234',orderNo:'DEMO',currency:'AED',lines:[{ref:'A',description:'<Sample>',qty:10,price:125.5},{ref:'B',qty:4,price:200}],trucks:[{plate:'Truck-A',loads:[{line:0,qty:10,pallet:'P1'}]},{plate:'Truck-B',loads:[{line:1,qty:4,pallet:'P2'}]}]};
+ const s={id:'1234',orderNo:'DEMO',currency:'AED',lines:[{ref:'A',description:'<Sample>',qty:10,price:125.5},{ref:'B',qty:4,price:200}],trucks:[{plate:'Truck-A',packingNo:'770-M402453.01',loads:[{line:0,qty:10,pallet:'P1'}]},{plate:'Truck-B',loads:[{line:1,qty:4,pallet:'P2'}]}]};
  const a=documentHTML(s,0,0),p=documentHTML(s,1),i=documentHTML(s,2);
- assert.match(a,/LL-DEMO-1/);assert.doesNotMatch(a,/Truck-B/);assert.match(a,/&lt;Sample&gt;/);
+ assert.match(a,/770-M402453\.01/);assert.doesNotMatch(a,/Truck-B/);assert.match(a,/&lt;Sample&gt;/);
  assert.match(p,/PL-DEMO/);assert.match(p,/2 Pallets/);assert.doesNotMatch(p,/125.50/);
  assert.match(i,/CI-DEMO/);assert.match(i,/2,055\.00/)
 });
