@@ -1,3 +1,4 @@
+import {attachments} from './attachments.js';
 import {customs,reminders} from './customs.js';
 import {branchDraft,projectGuard,guardArgs} from './projects.js';
 import {providers} from './providers.js';
@@ -72,6 +73,12 @@ async function route(req,env,ctx){
     check(!body.orderNo.startsWith('@delivery/'),'Reserved order number prefix');
     body.delivery=1;check(await insert(db,body,body.orderNo||'@delivery/draft/'+body.id,now),'Order, project or document number already exists. Open the existing project to add deliveries.',409);
     return json({...body,revision:1},201)
+  }
+  const files=p.match(/^\/api\/shipments\/([a-f0-9-]+)\/files\/(project|delivery)(?:\/([a-f0-9-]+)(?:\/(archive|restore))?)?$/);
+  if(files){
+    const live=await db.prepare("SELECT id FROM shipments WHERE id=? AND json_extract(body,'$.deleted') IS NULL").bind(files[1]).first();
+    check(live,'Delivery unavailable',404);
+    return attachments(req,env,actor,...files.slice(1));
   }
   const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(return-to-draft|dispatch|next|branch|issue|documents|print-register))?$/);
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);

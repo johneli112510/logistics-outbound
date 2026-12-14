@@ -1,3 +1,4 @@
+import {purgeAttachments} from './attachments.js';
 import {recordBin} from './record-bin.js';
 import {projectGuard,guardArgs} from './projects.js';
 // Develop by eligioardales.app
@@ -64,7 +65,7 @@ export async function recycle(req,env,admin){
    WHERE id=? AND revision=? AND ${deleted} AND ${noChild}`).bind(id,revision,id).run();
   check(claim.meta.changes,'Delete later deliveries permanently first, then refresh the bin.',409);
   revision++;
-  try{for(const key of keys)await env.POD.delete(key)}
+  try{await purgeAttachments(env,id);for(const key of keys)await env.POD.delete(key)}
   catch{check(false,'File cleanup interrupted. Refresh and retry permanent deletion.',503)}
  }
  const result=await db.prepare(`DELETE FROM ${table} WHERE id=? AND revision=? AND ${deleted}`).bind(id,revision).run();
