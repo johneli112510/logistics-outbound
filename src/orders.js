@@ -71,7 +71,15 @@ export async function insert(db,s,key,now,rootRevision=null){
     .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s),parent,parent,rootRevision,rootRevision).run();
   return result.meta.changes===1
 }
-export async function nextDelivery(db,s,now,actor){
+// A later partial (even a restorable one) inherits the exact outstanding BOQ.
+export async function protectBalance(db,before,after){
+  if(!before.events?.some(e=>e.status==='Returned to draft'))return;
+  const child=await db.prepare("SELECT id FROM shipments WHERE json_extract(body,'$.parentId')=? LIMIT 1").bind(before.id).first();
+  if(!child)return;
+  const carry=s=>JSON.stringify([s.orderNo,s.projectCode,s.currency,remainingLines(s).map(l=>Object.entries(l).sort(([a],[b])=>a.localeCompare(b)))]);
+  check(carry(before)===carry(after),'A later delivery uses this balance. Keep the inherited order lines, currency and remaining amounts unchanged. Check the Recycle Bin for later deliveries too.',409);
+}
+export async function nextDelivery(db,s,now,actor,parentRevision){
   check(s.stage!=='Draft','Issue or dispatch this delivery before creating its successor',409);
   const key='@delivery/'+s.id;
   const find=()=>db.prepare('SELECT body,revision FROM shipments WHERE order_no=?').bind(key).first();
@@ -81,11 +89,11 @@ export async function nextDelivery(db,s,now,actor){
   next.sequenceStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Number(nextTruckNumber(s,key,s.trucks.length,false).split('.').at(-1))-1]));
   next.sampleStartBase=s.sampleNumberBase||'';
   next.sampleStarts=Object.fromEntries(truckNumberFields.map(key=>[key,Math.max(0,Number(nextTruckNumber(s,key,s.trucks.length,true).split('.').at(-1))-1)]));
-  if(await insert(db,next,key,now))return {...next,revision:1};
+  if(await insert(db,next,key,now,parentRevision))return {...next,revision:1};
   const raced=await find();if(raced)return {...JSON.parse(raced.body),revision:raced.revision};
   // A user may have previously assigned the suggested number to a different delivery.
   next.invoiceNo+='-'+next.id.slice(0,8);next.packingNo+='-'+next.id.slice(0,8);
-  check(await insert(db,next,key,now),'Document number conflict',409);return {...next,revision:1}
+  check(await insert(db,next,key,now,parentRevision),'Document number conflict',409);return {...next,revision:1}
 }
 export async function archive(s,env,now,group){
   if(s.snapshot)return;

@@ -56,7 +56,7 @@ export async function recycle(req,env,admin){
  let revision=row.revision;
  if(outbound){
   // Only shipment-owned files are removed. Shared artwork and the print register are independent.
-  const keys=[s.snapshot,...s.trucks.map(t=>t.pod?.key)].filter(Boolean);
+  const keys=[s.snapshot,...(s.events||[]).map(e=>e.supersededSnapshot),...s.trucks.map(t=>t.pod?.key)].filter(Boolean);
   check(keys.every(k=>k.startsWith('issued/'+id+'/')||k.startsWith(id+'/')),'Unexpected attachment owner.',409);
   if(keys.length)check(env.POD,'Storage is unavailable. Restore the POD binding before deleting.',503);
   // Claim this revision before R2 deletion. A failed cleanup can be retried, never restored halfway.

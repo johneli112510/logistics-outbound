@@ -11,7 +11,7 @@ import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
 import {artwork} from './artwork.js';
-import {numbers,freeNumbers,catalog,edited,insert,nextDelivery,archive} from './orders.js';
+import {numbers,freeNumbers,catalog,edited,protectBalance,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
 async function formJSON(req,optional=false){
@@ -73,7 +73,7 @@ async function route(req,env,ctx){
     body.delivery=1;check(await insert(db,body,body.orderNo||'@delivery/draft/'+body.id,now),'Order, project or document number already exists. Open the existing project to add deliveries.',409);
     return json({...body,revision:1},201)
   }
-  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(dispatch|next|branch|issue|documents|print-register))?$/);
+  const m=p.match(/^\/api\/shipments\/([a-f0-9-]+)(?:\/(dispatch|events|pod)\/(\d+)|\/(return-to-draft|dispatch|next|branch|issue|documents|print-register))?$/);
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);
   let s=JSON.parse(row.body);const op=m[2]||m[4],idx=Number(m[3]);
   check(!s.deleted,'Document deleted',404);
@@ -90,7 +90,7 @@ async function route(req,env,ctx){
     }
     return new Response(file.body,{headers:{'Content-Type':'application/json'}})
   }
-  if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now,actor));
+  if(op==='next'&&method==='POST')return json(await nextDelivery(db,s,now,actor,row.revision));
   if(method==='GET'&&op==='pod'){const pod=s.trucks[idx]?.pod;check(pod,'Proof missing',404);const f=await env.POD.get(pod.key);check(f,'Proof missing',404);return new Response(f.body,{headers:{'Content-Type':pod.type,'Content-Disposition':'attachment; filename="delivery-proof.'+pod.ext+'"'}})}
   if(!op&&method==='GET')return json({...s,revision:row.revision});
   check(Number(req.headers.get('If-Match'))===row.revision,'Another change was saved. Reload this shipment.',409);
@@ -111,7 +111,16 @@ async function route(req,env,ctx){
   let pending=null;const oldSnapshot=s.snapshot;
   const action=method==='POST'&&['issue','dispatch'].includes(op)?await formJSON(req,true):{};
   const group=s.stage==='Draft'?action.group:undefined;
-  if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req))}
+  if(!op&&method==='PUT'){check(s.stage==='Draft','Dispatch has locked this shipment',409);s=edited(s,await formJSON(req));await protectBalance(db,previous,s)}
+  else if(op==='return-to-draft'&&method==='POST'){
+    check(s.stage==='Issued','Only issued deliveries that have not been dispatched can return to draft.',409);
+    // Keep the old file for audit, but remove it from current printing and force a fresh issue.
+    s.events.push({at:now,actor,status:'Returned to draft',note:[s.invoiceNo,s.packingNo].filter(Boolean).join(' / '),
+      supersededSnapshot:s.snapshot||null,previousIssueTime:s.issuedAt||null});
+    s.snapshot=null;
+    s.issuedAt=null;
+    s.stage='Draft';
+  }
   else if(op==='issue'&&method==='POST'){
     check(s.stage==='Draft','Delivery already issued',409);numbers(s);s.issued ||= s.dispatch||now.slice(0,10);await archive(s,env,now,group);s.stage='Issued';s.events.push({at:now,actor,status:'Documents issued',note:s.invoiceNo+' / '+s.packingNo})
   }
@@ -141,7 +150,7 @@ async function route(req,env,ctx){
     if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);
     check(false,'Check duplicate project, order or document numbers. A project with linked deliveries cannot be renumbered. Reload to check changes.',409)
   }
-  if(['issue','dispatch','events'].includes(op)){
+  if(['issue','dispatch','events','return-to-draft'].includes(op)){
     const status=s.events.at(-1).status;
     notify(env,ctx,{id:'outbound-'+s.id+'-'+(row.revision+1),people:[s.manager],
      subject:'Outbound '+s.orderNo+' · '+status,text:'Order '+s.orderNo+'\nProject '+s.project+'\nStatus: '+status});

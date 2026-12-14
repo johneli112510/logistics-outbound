@@ -1,5 +1,6 @@
 // Develop by eligioardales.app
 export function operation(path,method){
+ if(path.endsWith('/return-to-draft'))return 'Return to draft';
  if(path.endsWith('/issue'))return 'Issue documents';
  if(path.endsWith('/dispatch'))return 'Dispatch delivery';
  if(path.endsWith('/documents'))return 'Load issued documents';

@@ -199,9 +199,14 @@ function render(){if(!s){past=null;return home()}
   for(const key of truckNumberFields)if(!t[key])t[key]=nextTruckNumber(s,key,i);
   if(s.trucks.length===1&&!t.pieces&&t.pieces===undefined)t.pieces=s.pieces||'';
  });
-const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All projects')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>'+esc(s.branchType?s.branchType+' · '+s.branchRef+' · ':'')+'Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+projectPanel(rows,s,btn)+(s.id?'<p><a class="link" target="_blank" rel="noopener" href="/customs.html?outbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation ↗</a></p>':'')+providerSection()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
+const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All projects')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>'+esc(s.branchType?s.branchType+' · '+s.branchRef+' · ':'')+'Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+returnHistory()+projectPanel(rows,s,btn)+(s.id?'<p><a class="link" target="_blank" rel="noopener" href="/customs.html?outbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation ↗</a></p>':'')+providerSection()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
+function returnHistory(){
+ const changes=(s.events||[]).filter(e=>e.status==='Returned to draft');
+ if(!changes.length||!['Draft','Issued'].includes(s.stage))return '';
+ return '<details><summary>Document history</summary>'+changes.reverse().map(e=>'<p>Returned to draft by '+esc(e.actor)+' · '+esc(dubaiTime(e.at))+'</p>').join('')+'</details>';
+}
 function lockedView(){
- const controls=(s.stage==='Issued'?btn('send','Dispatch delivery'):'');
+ const controls=(s.stage==='Issued'?btn('reopen','Return to draft')+btn('send','Dispatch delivery'):'');
  const view=s.stage==='Issued'?'<section class="panel"><h2>Issued documents</h2>'+btn('print','Packing list',1)+btn('print','Commercial invoice',2)+'</section>':tracking();
  return languageControl()+(s.snapshot&&s.trucks.length>1?'<a href="/api/shipments/'+esc(s.id)+'/documents" download="issued-documents.json">Download original documents (JSON archive)</a>':'')+btn('print','Delivery receipt',3)+(s.stage==='Issued'?'<section class="panel"><h2>Dispatch details</h2>'+field('dispatch',s.dispatch)+mainFirst((t,i,label)=>'<div class="load"><h3>'+label+' · '+esc(t.plate)+'</h3>'+grid(['driver','phone','type'],t,'trucks.'+i+'.')+'</div>')+'</section>':'')+'<div class="actions">'+controls+'</div>'+view
 }
@@ -361,6 +366,13 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   await saveDraft();render();
   if(a!=='save'&&confirm(a==='issue'?'Issue and freeze both documents before dispatch?':'Dispatch this delivery and freeze its documents?')){const indexes=combined?selectedIndexes():[];s=await api('/'+s.id+'/'+a,'POST',indexes.length>1?{group:indexes}:{})}
   syncRow();notice(s.stage==='Draft'?'Draft saved.':s.stage==='Issued'?'Documents issued.':'Delivery dispatched.')
+ }
+ if(a==='reopen'){
+  if(s.stage!=='Issued')return;
+  if(!confirm('Return delivery '+(s.delivery||1)+' of '+s.orderNo+' to draft? This covers all trucks. Unsaved dispatch edits will be discarded. Replace any copies already shared after reissuing.'))return;
+  s=await api('/'+s.id+'/return-to-draft','POST',{});
+  dirty=false;past=null;paper.replaceChildren();syncRow();
+  notice('Returned to draft. Check all trucks and document numbers before issuing again.');
  }
  if(a==='send'&&confirm('Dispatch this issued delivery?')){validateDates(app);s=await api('/'+s.id+'/dispatch','POST',{dispatch:s.dispatch,trucks:s.trucks.map(({driver,phone,type})=>({driver,phone,type}))});dirty=false;syncRow()}
  if(a==='next'){s=await api('/'+(arg||s.id)+'/next','POST');dirty=false;past=null;syncRow();rows=await api('')}
