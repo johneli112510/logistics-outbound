@@ -151,5 +151,8 @@ export async function recovery(req,env,readJSON,actor){
  if(action==='create')return Response.json(await backup(env,actor));
  check(env.BACKUPS&&['verify','restore'].includes(action),'Invalid action or missing bucket');
  if(action==='restore')check(confirm==='RESTORE '+id,'Confirm the selected backup.',409);
- return Response.json(await recover(env,id,action==='restore'));
+ if(action==='verify'&&typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id))await env.BACKUPS.delete(root+'verified/'+id);
+ const result=await recover(env,id,action==='restore');
+ if(action==='verify')await env.BACKUPS.put(root+'verified/'+id,JSON.stringify({at:new Date().toISOString()}));
+ return Response.json(result);
 }

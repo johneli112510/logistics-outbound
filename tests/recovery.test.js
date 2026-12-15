@@ -91,3 +91,34 @@ test('storage aliases and occupied recovery targets are refused',async()=>{
  env.RECOVERY_POD=env.POD;await call(body,409);
  env.BACKUPS={...env.POD};await call({action:'create'},409);assert.equal(env.POD.files.size,4);
 });
+test('production checks require admin, stay read only and omit confidential data',async()=>{
+ const {env}=setup();
+ const get=(admin,method='GET')=>worker.fetch(new Request('https://test.local/api/health',{method,headers:{Origin:'https://test.local','X-Logistics-Request':'1',Authorization:'Basic '+btoa(admin?'admin:password-A':'user:password-B')}}),env);
+ assert.equal((await get(false)).status,403);
+ assert.equal((await get(true,'POST')).status,405);
+ const result=await get(true);
+ assert.equal(result.status,200);
+ assert.doesNotMatch(await result.text(),/password-A|password-B|driver|artwork\/logo/);
+ assert.equal(env.BACKUPS.files.size,0);
+});
+import {health} from '../src/health.js';
+test('fresh copies require successful verification, scheduled mail is flagged',async()=>{
+ const {env,call}=setup(),{id}=await call({action:'create'});
+ async function level(label){return (await (await health(env)).json()).checks.find(c=>c.label===label).level}
+ assert.equal(await level('Latest backup'),'review');
+ await call({action:'verify',id});
+ assert.equal(await level('Latest backup'),'pass');
+ env.BACKUPS.put('logistics-0413/'+id+'/files/0','invalid');
+ await call({action:'verify',id},409);assert.equal(await level('Latest backup'),'review');
+ assert.equal(await level('Email automation'),'pass');
+ env.CUSTOMS_EMAIL='enabled';assert.equal(await level('Email automation'),'review');
+ env.DB.prepare('CREATE TABLE recovery_incomplete (id TEXT)').run();
+ assert.equal(await level('Database'),'block');
+ delete env.POD;assert.equal(await level('Document storage'),'block');
+});
+test('invalid shipment JSON and missing backup binding are reported',async()=>{
+ const {env}=setup();delete env.BACKUPS;
+ env.DB.prepare("UPDATE shipments SET body='bad' WHERE id='a1'").run();
+ const {checks}=await (await health(env)).json();
+ assert.deepEqual(checks.filter(c=>c.level==='block').map(c=>c.label),['Outbound records','Backup']);
+});

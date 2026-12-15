@@ -210,7 +210,7 @@ export async function providers(req,env,actor,admin,json){
  if(old){
   const res=await db.prepare('UPDATE logistics_quotes SET body=?,revision=revision+1,updated=? WHERE id=? AND revision=? AND '+guard).bind(body,now,id,old.revision,...params).run();
   if(!res.meta.changes){if(file)await env.POD.delete(file);check(false,'Record, shipment or provider changed. Reopen it.',409)}
-  if(file&&offer.file)await env.POD.delete(offer.file);
+  if(file&&offer.file)try{await env.POD.delete(offer.file)}catch{console.warn('Previous quotation attachment cleanup pending',id)}
  }else{
   const res=await db.prepare('INSERT INTO logistics_quotes (id,kind,revision,updated,body) SELECT ?,?,1,?,? WHERE '+guard).bind(key,kind,now,body,...params).run();
   check(res.meta.changes,'Delivery changed. Reopen the comparison.',409);

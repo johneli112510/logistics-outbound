@@ -18,9 +18,11 @@ try{
   return JSON.parse(text);
  }
  await call('login',{username:'drill',password:'local-test-account'});
+ assert.equal((await call('health')).checks.find(c=>c.label==='Database').level,'pass');
  const {id}=await call('recovery',{action:'create'});
  assert.equal((await call('recovery')).history[0].id,id);
  assert.ok((await call('recovery',{action:'verify',id})).verified);
+ assert.equal((await call('health')).checks.find(c=>c.label==='Latest backup').level,'pass');
  assert.ok((await call('recovery',{action:'restore',id,confirm:'RESTORE '+id})).restored);
  const target=await mf.getD1Database('RECOVERY_DB'),bucket=await mf.getR2Bucket('RECOVERY_POD');
  assert.equal((await target.prepare('SELECT order_no FROM shipments').first()).order_no,'TEST-01');

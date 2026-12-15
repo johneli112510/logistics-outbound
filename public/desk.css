@@ -115,3 +115,18 @@ header{flex-wrap:wrap}header a{color:#fff}
 #account-panel [role=alert]{color:#9a241d}
 #account-panel .actions{display:flex;gap:8px;flex-wrap:wrap;position:static}
 .staff-session #manage-desk{color:white}
+.loading-checklist .load-5{width:5%}
+.loading-checklist .load-8{width:8%}
+.loading-checklist .load-9{width:9%}
+.loading-checklist .load-10{width:10%}
+.loading-checklist .load-11{width:11%}
+.loading-checklist .load-20{width:20%}
+.loading-checklist .load-27{width:27%}
+.loading-checklist .load-53{width:53%}
+.grid.truck-bases{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+#readiness li{margin:8px 0;overflow-wrap:anywhere}
+#readiness ul{padding:0;list-style:none}
+#readiness strong{display:inline-block;min-width:80px}
+#readiness .review{color:#8b4b00}
+#readiness .pass{color:#155e48}
+#readiness .block,#tracker-error{color:#a21c16}

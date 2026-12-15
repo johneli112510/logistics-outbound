@@ -159,7 +159,8 @@ export async function customs(req,env,actor,admin,json,ctx){
   audit.task=Number(index);
   audit.changes=Object.keys(taskFields).filter(k=>(before[k]??'')!==(t[k]??''))
    .map(k=>[k,before[k]??'',t[k]??'']);
-  action=t.title+' · '+(audit.changes.length?t.status:'Saved without changes');
+  if(!audit.changes.length)return Response.json({id,revision:rev,unchanged:true});
+  action=t.title+' · '+t.status;
  }else if(op==='details'){
   details(r,b);r.owner=text(b.owner,100,true);r.date=date(b.date);
   action='Updated movement details';
@@ -188,7 +189,7 @@ export async function customs(req,env,actor,admin,json,ctx){
    await db.prepare('INSERT INTO customs_cases (id,ref,revision,updated,body) SELECT ?,?,1,?,? WHERE '+parent.sql+' ON CONFLICT DO NOTHING').bind(id,r.ref,now,body,...parent.args).run();
   check(result.meta.changes,'Duplicate case reference, stale record or inactive shipment. Refresh and check.',409);
  }catch(err){if(file)await env.POD.delete(file);throw err}
- if(previous)await env.POD.delete(previous);
+ if(previous)try{await env.POD.delete(previous)}catch{console.warn('Previous customs attachment cleanup pending',id)}
  if(!op||op==='task')notifyCase(env,ctx,{...r,id},rev+1,[t?t.title+' · '+t.status:'New case'],t?[t.owner]:[]);
  return Response.json({id,revision:rev+1},{status:row?200:201});
 }

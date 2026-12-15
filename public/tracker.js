@@ -23,10 +23,20 @@ function render(){
  }).join('')+'</tbody></table>';
 }
 async function refresh(){records=await call();render()}
-let busy=false;
-async function run(fn){if(busy)return;busy=true;el('import').disabled=true;try{el('feedback').textContent='';await fn()}catch(e){el('feedback').textContent=e.message}finally{busy=false;el("import").disabled=false}}
+let busy=false,dirty=false;
+const modal=el('editor');
+el('entry').oninput=()=>{dirty=true};
+function canLeave(){return !busy&&(!dirty||confirm('Discard unsaved tracker changes?'))}
+modal.oncancel=e=>{if(!canLeave())e.preventDefault()};
+modal.onclose=()=>{dirty=false};
+window.addEventListener('desk-before-logout',e=>{if(!canLeave())e.preventDefault()});
+window.addEventListener('desk-signed-out',()=>{dirty=false;busy=false});
+window.addEventListener('beforeunload',e=>{if(dirty||busy&&modal.open){e.preventDefault();e.returnValue=''}});
+
+async function run(fn){if(busy)return;busy=true;el('import').disabled=true;el('entry').inert=true;el('tracker-error').textContent='';try{el('feedback').textContent='';await fn()}catch(e){el(modal.open?'tracker-error':'feedback').textContent=e.message}finally{el('entry').inert=false;busy=false;el("import").disabled=false}}
 function edit(row={}){
- selected=row;
+ if(busy)return;
+ dirty=false;el('tracker-error').textContent='';selected=row;
  const groups=[['Purchase order',0,9],['Project',9,13],['Logistics',13,19],['Receiving and storage',19,25]];
  el('fields').innerHTML=groups.map(([label,from,to])=>'<fieldset><legend>'+label+'</legend><div class="grid">'+fields.slice(from,to).map(([k,title,type])=>type==='date'?dateField(title,k,row[k]):'<label>'+title+'<input name="'+k+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(row[k])+'"></label>').join('')+'</div></fieldset>').join('');
  group(el('fields'),'Tracker sections','fieldset');
@@ -34,10 +44,10 @@ function edit(row={}){
 }
 el('search').oninput=render;
 el('add').onclick=()=>edit();
-el('close').onclick=()=>el('editor').close();
+el('close').onclick=()=>{if(canLeave())modal.close()};
 el('results').onclick=e=>{const id=e.target.closest('[data-id]')?.dataset.id;if(id)edit(records.find(r=>r.id===id))};
 el('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
- await call([{...selected,...Object.fromEntries(dateFormData(e.target))}]);el('editor').close();await refresh();
+ await call([{...selected,...Object.fromEntries(dateFormData(e.target))}]);dirty=false;modal.close();try{await refresh()}catch{throw Error('Saved. Reload the tracker before entering another record.')}
 })};
 el('import').onchange=e=>run(async()=>{
  const file=e.target.files[0];if(!file)return;e.target.value='';

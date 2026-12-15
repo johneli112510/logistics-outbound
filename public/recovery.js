@@ -45,6 +45,7 @@ async function run(body){
    message((r.restored?'Separate recovery copy verified':r.verified?'Checksums verified':'Backup created')+' · '+r.rows+' records · '+r.files+' files · '+r.id);
   }else message('');
   await refresh();
+  if(body)window.dispatchEvent(new Event("backup-changed"));
  }catch(e){message(e.message+(body?.action==='restore'?' Keep any incomplete targets offline.':''))}
  finally{box.inert=false}
 }

@@ -48,9 +48,9 @@ export function documentHTML(s,n,idx,number){
   const detail=p.items.map(item=>'<tr>'+item.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
   const cells=['<span class="load-box"></span>',esc(p.name),esc(p.dimensions),
    esc(p.netKg||'–')+' / '+esc(p.grossKg||'–'),esc(p.mapPosition),esc(p.stackable||'Check'),''];
-  return '<tr><td>'+cells.shift()+'</td><td colspan="3" class="load-items"><table><colgroup><col style="width:27%"><col style="width:53%"><col style="width:20%"></colgroup><tbody>'+detail+'</tbody></table></td>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  return '<tr><td>'+cells.shift()+'</td><td colspan="3" class="load-items"><table><colgroup><col class="load-27"><col class="load-53"><col class="load-20"></colgroup><tbody>'+detail+'</tbody></table></td>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
  }).join('');
- return '<div class="document loading-checklist"><table><colgroup>'+[5,10,20,8,10,10,9,9,8,11].map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup><thead><tr><th colspan="10">'+
+ return '<div class="document loading-checklist"><table><colgroup>'+[5,10,20,8,10,10,9,9,8,11].map(w=>'<col class="load-'+w+'">').join('')+'</colgroup><thead><tr><th colspan="10">'+
   '<strong>Loading list No. '+esc(ref)+'</strong> &nbsp; '+join([label,t.plate,t.type,displayDate(t.dispatch||s.dispatch)])+
   '<div>'+join([s.projectCode,s.project,s.orderNo,s.customer,s.destination])+'</div>'+
   '<div>Opening: '+join([t.opening||'____________',t.openingNote])+' &nbsp; Driver: '+esc(t.driver||'________________')+

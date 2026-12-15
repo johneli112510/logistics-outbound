@@ -7,7 +7,7 @@ const read=f=>readFileSync(f,'utf8');
 const cfg=JSON.parse(read('wrangler.jsonc'));
 const {version}=JSON.parse(read('package.json'));
 assert.ok(existsSync(cfg.main)&&cfg.assets.binding==='ASSETS'&&cfg.assets.run_worker_first,'Check Worker and assets configuration');
-for(const p of ['index','reports'])assert.ok(read('public/'+p+'.html').includes(version),'Version mismatch in '+p);
+for(const p of ['index','reports','providers','customs','inbound','admin'])assert.ok(read('public/'+p+'.html').includes(version),'Version mismatch in '+p);
 for(const [arr,required,key] of [[cfg.d1_databases,'DB','database_id'],[cfg.r2_buckets,'POD','bucket_name']]){
  assert.ok(arr.some(x=>x.binding===required),'Missing '+required);
  for(const field of [key,'binding']){

@@ -147,3 +147,12 @@ test('Legacy case history survives and saved Not applicable tasks can be changed
  const r=await call(p);assert.deepEqual(r.history[1],legacy);
  assert.deepEqual(r.history[2].changes,[['status','Not applicable','Not Required']]);
 });
+test('repeated task save preserves history, actor and revision',async()=>{
+ const {call}=setup();
+ const {id}=await call('',local,0,201),p='/'+id;
+ await call(p+'/task/0',{status:'Not Required'},1);
+ const old=await call(p);
+ const result=await call(p+'/task/0',{status:'Not Required'},2,200,'admin');
+ assert.equal(result.unchanged,true);
+ assert.deepEqual(await call(p),old);
+});
