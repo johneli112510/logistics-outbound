@@ -1,3 +1,4 @@
+import {tabs,direct,labelOf,revealField} from './tabs.js';
 import {moveToBin} from './move-to-bin.js';
 // Develop by eligioardales.app
 import {esc as e} from './documents.js';
@@ -46,6 +47,11 @@ function renderList(){
  const alerts=rows.flatMap(r=>r.alerts.map(a=>({...a,r}))).sort((a,b)=>Number(urgent(b))-Number(urgent(a))||a.due.localeCompare(b.due));
  $('#results').innerHTML=(alerts.length?'<details '+(filter==='Urgent'||filter==='Reminders'?'open':'')+'><summary>Notifications · '+alerts.length+'</summary>'+table(['Case','Task','Assigned to','Due','Alert'],alerts.map(a=>tr([button(a.r.ref,'open',a.r.id),e(a.title),e(a.owner),displayDate(a.due),'<span class="warn">'+e(a.alert)+'</span>'])))+'</details>':'')+
  '<section class="panel">'+(rows.length?table(['Case / shipment','Route','Owner','Movement','Progress','Status'],rows.map(r=>tr([button(r.ref,'open',r.id)+'<br>'+e(r.label)+'<br>'+e(r.project),e(r.kind)+'<br>'+e(r.from)+' → '+e(r.to)+'<br>'+e(r.scope),e(r.owner),displayDate(r.date)||'—',(r.total-r.remaining)+' / '+r.total+'<br><progress class="progress" max="'+r.total+'" value="'+(r.total-r.remaining)+'"></progress>',e(r.stage)+(r.alerts.length?'<br><small>'+r.alerts.length+' reminders</small>':'')]))):'<h2>No matching cases</h2><p>Choose New case to plan a shipment or local warehouse movement.</p>')+'</section>';
+ const results=$('#results');
+ if(results.ownerDocument&&alerts.length){
+  const list=results.querySelector('section'),alertsBox=results.querySelector('details');
+  tabs(results,'Customs lists',[['Cases',list],['Notifications · '+alerts.length,alertsBox,'alerts']],{view:['Reminders','Urgent'].includes(filter)?'alerts':'Cases'},'view',alertsBox);
+ }
 }
 async function home(){
  const data=await api();admin=data.admin;actor=data.actor;items=data.items;current=null;
@@ -90,6 +96,12 @@ function createForm(){
  select('Origin facility','start',r.kind==='Inbound'?['Overseas']:endpoint,r.start)+select('Destination facility','end',r.kind==='Outbound'?['Overseas']:endpoint,r.end)+
  select('Mode','mode',modes,r.mode)+select('Purpose','purpose',purposes,r.purpose)+field('Transit codes, comma separated','transit',r.transit)+field('Goods origin','origin',r.origin)+field('Goods','goods',r.goods)+field('Incoterms','terms',r.terms)+field('Invoice value','value',r.value)+select('Currency','currency',currencyCodes,r.currency)+area('HS codes','hs',r.hs)+'</div><p class="muted">Use two-letter country codes, for example SA for Saudi Arabia or FR for France. Check the linked values before saving. The route is fixed once created.</p></section>'+
  '<section class="panel"><h2>Movement details</h2>'+operational(r)+'</section>'+notice+'<details open><summary>Suggested checklist</summary><div id="suggestions"></div></details><p>Initial dates are planning targets based on the movement date. Adjust each task after creation.</p>'+submit('Create case and checklist')+'</form>');
+ if(root.ownerDocument){
+  const form=root.querySelector('[data-op="create"]');
+  const [route,movement,checklist]=direct(form,'section,details');
+  tabs(form,'New customs case',[['Shipment and route',route],['Movement',movement],['Suggested checklist',checklist]]);
+  movementTabs(movement,{});
+ }
  preview();
 }
 function preview(){
@@ -138,10 +150,51 @@ function taskHTML(t,i,r){
  (r.archived?'':'<div class="actions">'+submit('Save task')+'<small>Attachments are optional. Not Required stops reminders for this task. Each save records your username and changes.</small></div>')+'</fieldset></form>'+
  '<div class="actions">'+evidence+'</div>'+(!r.archived&&(!closed(t)||!t.file)?'<form data-op="file/'+i+'" class="actions"><label>Optional attachment · PDF, PNG or JPEG up to 5 MiB<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>'+submit(t.file?'Replace attachment':'Upload attachment')+'</form>':'')+history+'</details>';
 }
+let caseState={};
+function movementTabs(parent,state){
+ const grid=parent.querySelector('.grid');
+ const [gate,deposits]=direct(parent,'details');
+ if(gate.open&&!state['Movement sections'])state['Movement sections']='Warehouse & gate pass';
+ tabs(parent,'Movement sections',[['Details',grid],['Warehouse & gate pass',gate],[deposits.querySelector('summary').textContent.replace('Deposits, exit and refunds','Deposits & refunds'),deposits,'deposits']],state);
+}
+function caseTabs(r){
+ if(!root.ownerDocument)return;
+ const main=root.querySelector('section'),movement=root.querySelector('#movement');
+ const panels=direct(root,'details,section');
+ const taskGroups=direct(root,'[data-phase]');
+ const others=panels.filter(p=>p!==main&&p!==movement);
+ const reminders=main.querySelector('details');
+ if(reminders)main.after(reminders);
+ tabs(root,'Customs case',[
+  ['Main',main],['Notifications',reminders],['Movement',movement],
+  ...taskGroups.map(el=>[el.dataset.phase,el]),
+  ...others.map(el=>[el.querySelector('[data-op="add"]')?'Add requirement':labelOf(el),el])
+ ],caseState);
+ movementTabs(movement.querySelector('fieldset'),caseState);
+ for(const phase of taskGroups){
+  const tasks=direct(phase,'.task');
+  const rows=tasks.map(el=>{
+   const t=r.tasks[Number(el.id.slice(5))];
+   const header=el.querySelector('summary');
+   const title=document.createElement('h3');
+   title.textContent=t.title;
+   const meta=document.createElement('p');
+   meta.textContent=[alertFor(t),t.status,t.owner,displayDate(t.due)].filter(Boolean).join(' · ');
+   const content=document.createElement('div');
+   const history=el.querySelector('details');
+   for(const item of Array.from(el.children))if(item!==header&&item!==history)content.append(item);
+   el.append(title,meta,content,history);
+   tabs(el,'Task details',[['Task',content],['Task history',history]],caseState,el.id);
+   return [t.title+' · '+(alertFor(t)||t.status),el,el.id];
+  });
+  tabs(phase,phase.dataset.phase,rows,caseState);
+ }
+}
 async function openCase(id,section=''){
+ if(current?.id!==id)caseState={};
  const r=await api(base+'/'+id);current=r;
  const {stage,remaining,alerts}=summary(r);
- const sections=['Preparation','Clearance','Follow-up'].map(phase=>'<h2>'+phase+'</h2>'+r.tasks.map((t,i)=>t.phase===phase?taskHTML(t,i,r):'').join('')).join('');
+ const sections=['Preparation','Clearance','Follow-up'].filter(phase=>r.tasks.some(t=>t.phase===phase)).map(phase=>'<section data-phase="'+phase+'">'+r.tasks.map((t,i)=>t.phase===phase?taskHTML(t,i,r):'').join('')+'</section>').join('');
  replace('<div class="actions">'+back()+button('Download checklist CSV','checklist')+button('Move to Recycle Bin','bin')+'</div><div class="bar"><h1>'+e(r.ref)+'</h1><span class="tag">'+e(stage)+'</span></div>'+
  '<p>'+e([r.kind,r.source.label,r.project,r.scope].filter(Boolean).join(' · '))+'<br>Created by '+e(r.createdBy)+' · Case owner '+e(r.owner)+'</p>'+
  (r.changed?'<p class="note-box">The source shipment changed or is unavailable. Review its details before relying on this checklist.</p>':'')+
@@ -152,7 +205,8 @@ async function openCase(id,section=''){
  notice+(r.archived?'':'<details><summary>Add broker or country requirement</summary><form data-op="add"><div class="grid">'+field('Task','title','','required')+select('Phase','phase',['Preparation','Clearance','Follow-up'])+field('Assigned to','owner',r.owner,'required')+dateField('Due date','due')+'</div><p>'+submit('Add task')+'</p></form></details>')+
  sections+'<details><summary>Activity history · '+r.history.length+'</summary>'+historyHTML(r.history)+'</details>'+
  (admin?'<details><summary>Administration</summary><form data-op="archive">'+(r.archived?'':field('Reason for archiving','reason','','required'))+'<p>'+submit(r.archived?'Reopen case':'Archive and stop reminders')+'</p></form></details>':''));
- if(section){const el=$('#'+section);if(el){el.open=true;el.scrollIntoView({block:'center'})}}
+ caseTabs(r);
+ if(section){const el=$('#'+section);if(el){revealField(el);el.open=true;el.scrollIntoView({block:'center'})}}
 }
 function canLeave(){return !dirty||confirm('Discard unsaved changes?')}
 root.onclick=ev=>{

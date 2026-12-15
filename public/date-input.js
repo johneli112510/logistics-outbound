@@ -1,3 +1,4 @@
+import {revealField} from './tabs.js';
 // Develop by eligioardales.app
 import {isoDate,displayDate} from './dates.js';
 import {esc} from './documents.js';
@@ -18,7 +19,7 @@ function sync(input){
 export function validateDates(root){
  for(const input of root.querySelectorAll('[data-uae-date]')){
   if(sync(input)!==null)continue;
-  for(let el=input.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+  revealField(input);
   input.setAttribute('aria-invalid','true');
   input.focus();
   throw Error(hint);

@@ -1,3 +1,4 @@
+import {tabs} from './tabs.js';
 // Develop by eligioardales.app
 import {esc} from './documents.js';
 import {dubaiTime} from './dates.js';
@@ -39,7 +40,18 @@ export function connectFiles(app,id,run){
    const token=++seq;
    try{
     const rows=await shipmentResponse(await fetch(base),'Load attachments');
-    if(seq===token)list.innerHTML=fileList(rows,base);
+    if(seq===token){
+     list.innerHTML=fileList(rows,base);
+     if(list.ownerDocument){
+      const archive=list.querySelector('details');
+      if(archive){
+       const current=document.createElement('div');
+       while(list.firstChild!==archive)current.append(list.firstChild);
+       list.prepend(current);
+       tabs(list,'File lists',[['Current files',current],['Archived files',archive]]);
+      }
+     }
+    }
    }catch(e){if(seq===token)status.textContent+=' '+e.message+' Refresh the list.'}
   }
   const load=()=>{status.textContent='';refresh()};

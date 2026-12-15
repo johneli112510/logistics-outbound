@@ -1,3 +1,4 @@
+import {tabs,direct} from './tabs.js';
 import {moveToBin} from './move-to-bin.js';
 // Develop by eligioardales.app
 import {esc as e} from './documents.js';
@@ -73,6 +74,13 @@ function historyURL(){
  if(window.location?.search)window.history.replaceState(null,'','/providers.html');
 }
 const top=(r,title)=>'<div class="bar">'+btn('← Back','back')+(r.id&&(mode!=='company'||!r.approved||admin)?btn('Move to Recycle Bin','bin'):'')+'</div>'+'<div class="bar"><h1>'+e(title)+'</h1>'+(r.id?'<span>Created by '+e(r.createdBy)+'</span>':'')+'</div>';
+function providerTabs(){
+ if(!root.ownerDocument)return;
+ const form=root.querySelector('form'),history=root.querySelector('details');
+ if(!history)return;
+ const review=direct(root,'section')[0];
+ tabs(root,'Provider sections',[['Main',form],[review?.querySelector('[name="note"]')?'Approval':'Award & costs',review],['Activity & approval history',history]]);
+}
 function company(r){
  const lock=r.approved&&!admin;
  show(top(r,r.name||'New provider')+'<form class="panel"><fieldset '+(lock?'disabled':'')+'><div class="grid">'+
@@ -80,6 +88,7 @@ function company(r){
  field('Service coverage','coverage',r.coverage)+field('Payment terms','terms',r.terms)+dateField('Trade licence expiry','licence',r.licence)+dateField('Insurance expiry','insurance',r.insurance)+
  (admin?select('Provider status','approved',[['no','Pending'],['yes','Approved']],r.approved?'yes':'no'):'<p>'+(r.approved?'Approved':'Pending administrator approval')+'</p>')+'</div></fieldset>'+
  (lock?'':'<div class="actions"><button class="primary">Save provider</button></div>')+'</form>'+history(r));
+ providerTabs();
  root.onclick=ev=>{if(ev.target.dataset.act==='back')run(back);if(ev.target.dataset.act==='bin')run(()=>discardRecord(r))};
  $('form').oninput=()=>dirty=true;
  $('form').onsubmit=ev=>{ev.preventDefault();run(async()=>{
@@ -115,6 +124,7 @@ function quote(r,delivery){
  (edit?'<div class="actions"><button class="primary">Save draft</button>'+(r.id?btn('Submit for approval','submit'):'')+'</div>':'')+'</section></form>'+
  (review?'<section class="panel">'+field('Review note (required to return)','note')+'<div class="actions">'+btn('Approve selection','approve','primary')+btn('Return for revision','return')+'</div></section>':'')+
  (approved?'<section class="panel"><h2>Award &amp; actual costs</h2><div class="grid"><div>Estimate AED<span class="amount">'+money(r.estimate)+'</span></div><div>Variance AED<span class="amount">'+(r.actual==null?'—':money(r.actual-r.estimate))+'</span></div>'+field('Provider LPO reference','lpo',r.lpo)+field('Actual cost in AED','actual',r.actual==null?'':money(r.actual))+'</div><div class="actions">'+btn('Save LPO & cost','cost','primary')+(r.inbound?btn('Review inbound update','apply'):'')+'</div></section>':'')+history(r));
+ providerTabs();
  const form=$('form'),input=k=>$('[name="'+k+'"]');
  let rows=!r.id&&companies.length?[{currency:'AED',rate:'1'}]:offers.map(o=>({...o})),chosen=r.selected||'';
  const row=(title,fn)=>'<tr><th scope="row">'+title+'</th>'+rows.map((o,i)=>'<td>'+fn(o,i)+'</td>').join('')+'</tr>';

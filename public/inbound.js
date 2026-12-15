@@ -1,3 +1,4 @@
+import {tabs,direct,labelOf} from './tabs.js';
 import {dateField,dateFormData,enableCalendars} from './date-input.js';
 import {displayDate} from './dates.js';
 // Develop by eligioardales.app
@@ -24,8 +25,7 @@ function redisplay(saved,submitted){
   const fields=[...old.querySelectorAll('input,textarea,select')];
   const next=[...fresh.querySelectorAll('input,textarea,select')];
   fields.forEach((field,i)=>{if(next[i]&&field.name===next[i].name)next[i].value=field.value});
-  const folds=fresh.querySelectorAll('details');
-  old.querySelectorAll('details').forEach((el,i)=>{if(folds[i])folds[i].open=el.open});
+
  }
  feedback.textContent=(submitted.id==='receive'?'Receipt recorded.':'Shipment details saved.')+(keep.length?' The other section still has unsaved changes.':'');
 }
@@ -70,16 +70,33 @@ function shipmentDetails(s={}){
 function readDetails(data){
  return Object.fromEntries([...data].filter(([key])=>key.startsWith('detail-')).map(([key,value])=>[key.slice(7),value]));
 }
+let sectionState={};
+function inboundTabs(){
+ if(!app.ownerDocument)return;
+ const plan=app.querySelector('#plan'),form=plan||app.querySelector('#shipment-details');
+ const sections=direct(form,'section,details');
+ const rows=sections.map(el=>[el.tagName==='SECTION'&&!el.querySelector('h2')?'Main':labelOf(el),el]);
+ if(!plan){
+  const receive=app.querySelector('#receive'),history=app.querySelector('[data-receipt-history]');
+  rows.push(['Receive items',receive],['Receipt history',history]);
+ }
+ tabs(app,'Inbound sections',rows,sectionState,'inbound',form,panel=>{
+  if(!plan)form.hidden=!form.contains(panel);
+ });
+}
 function create(){
- shipment=null;
+ shipment=null;sectionState={};
  app.innerHTML=button('list','← Inbound shipments')+'<h1>New inbound shipment</h1><p>Created by: <strong>'+esc(signedInUser)+'</strong></p><form id="plan"><section class="panel grid">'+field('reference','Inbound reference')+field('supplier','Supplier')+field('po','Purchase order')+field('warehouse','Receiving location')+field('eta','Expected arrival','date',false)+'</section>'+shipmentDetails()+'<section class="panel"><h2>Expected items</h2><div id="lines">'+line()+'</div>'+button('add','Add item')+'</section><button class="primary">Save expected shipment</button></form>';
+ inboundTabs();
 }
 function detail(s){
+ if(shipment?.id!==s.id)sectionState={};
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p><a class="link" target="_blank" rel="noopener" href="/customs.html?inbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation ↗</a></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,displayDate(s.eta)].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
- (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><h2>Receipt history</h2>'+
- (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(displayDate(h.date)),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>');
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p><a class="link" href="/customs.html?inbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation</a></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,displayDate(s.eta)].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><section class="panel" data-receipt-history><h2>Receipt history</h2>'+
+ (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(displayDate(h.date)),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>')+'</section>';
+ inboundTabs();
 }
 app.addEventListener('input',e=>{
  if(e.target.form)dirtyForms.add(e.target.form.id);

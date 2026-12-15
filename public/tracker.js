@@ -1,3 +1,4 @@
+import {group} from './tabs.js';
 import {dateField,dateFormData,enableCalendars} from './date-input.js';
 import {displayDate} from './dates.js';
 import {esc} from './documents.js';
@@ -27,6 +28,7 @@ function edit(row={}){
  selected=row;
  const groups=[['Purchase order',0,9],['Project',9,13],['Logistics',13,19],['Receiving and storage',19,25]];
  el('fields').innerHTML=groups.map(([label,from,to])=>'<fieldset><legend>'+label+'</legend><div class="grid">'+fields.slice(from,to).map(([k,title,type])=>type==='date'?dateField(title,k,row[k]):'<label>'+title+'<input name="'+k+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" ':'')+'value="'+esc(row[k])+'"></label>').join('')+'</div></fieldset>').join('');
+ group(el('fields'),'Tracker sections','fieldset');
  el('editor').showModal();
 }
 el('search').oninput=render;

@@ -1,3 +1,4 @@
+import {tabs,direct,revealField} from './tabs.js';
 import {documentPanels,connectFiles} from './attachments.js';
 import {projectHome,projectPanel} from './projects.js';
 import {operation,shipmentResponse} from './response.js';
@@ -65,6 +66,7 @@ async function api(path,method='GET',data,revision=s?.revision){
  return shipmentResponse(r,action)
 }
 function home(){
+ tabState={};
  app.innerHTML=projectHome(rows,btn);
  const search=app.querySelector('#find-project');
  if(search)search.oninput=()=>{for(const tr of app.querySelectorAll('[data-search]'))tr.hidden=!tr.dataset.search.includes(search.value.toLowerCase().trim())};
@@ -90,7 +92,7 @@ function mainFirst(draw){
 function providerSection(){
  if(!s.id)return '';
  return '<details class="panel" data-fold="providers" data-shipment="'+esc(s.id)+'"><summary>Logistics providers &amp; quotations</summary>'+
- '<p><a href="/providers.html?outbound='+encodeURIComponent(s.id)+'" target="_blank" rel="noopener">+ New outbound comparison</a></p>'+
+ '<p><a href="/providers.html?outbound='+encodeURIComponent(s.id)+'">+ New outbound comparison</a></p>'+
  '<small>Uses the saved delivery. Save truck changes first. Reopen this section to refresh.</small><div data-awards></div></details>';
 }
 app.addEventListener('toggle',async ev=>{
@@ -104,7 +106,7 @@ app.addEventListener('toggle',async ev=>{
   if(!response.ok)throw Error(data.error||'Could not load quotations.');
   const amount=v=>v==null?'—':(v/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   panel.innerHTML=data.quotes.length?'<div class="scroll"><table><thead><tr><th>Request</th><th>Status</th><th>Coverage</th><th>Provider</th><th>Quotation</th><th>LPO</th><th>Estimate AED</th><th>Actual AED</th></tr></thead><tbody>'+
-   data.quotes.map(q=>'<tr><td><a href="/providers.html?quote='+encodeURIComponent(q.id)+'" target="_blank" rel="noopener">'+esc(q.title)+'</a></td><td>'+esc(q.stage)+'</td><td>'+
+   data.quotes.map(q=>'<tr><td><a href="/providers.html?quote='+encodeURIComponent(q.id)+'">'+esc(q.title)+'</a></td><td>'+esc(q.stage)+'</td><td>'+
    (q.current?'':'<strong>Review changed delivery</strong><br>')+(q.trucks.map(t=>esc(t.label+' · '+t.plate)).join('<br>')||'Whole delivery')+'</td><td>'+esc(q.provider||'—')+'</td><td>'+esc(q.ref||'—')+'</td><td>'+esc(q.lpo||'—')+'</td><td>'+amount(q.estimate)+'</td><td>'+amount(q.actual)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No quotations linked to this delivery.</p>';
  }catch(err){panel.textContent=err.message}
 },true);
@@ -214,6 +216,7 @@ function truckSelection(){
 }
 function selectedIndexes(){
  const indexes=s.trucks.map((_,i)=>i).filter(i=>checkedTrucks.has(i));
+ if(!indexes.length&&s.stage==='Draft')revealField(app.querySelector('[data-print-options]'));
  if(!indexes.length)throw Error('Select at least one truck to preview or print.');
  return indexes;
 }
@@ -221,14 +224,46 @@ function languageControl(){return truckSelection()+'<label>Document grouping<sel
  (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
  '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Import each sheet in Draft under Truck allocations. To keep the original file, attach it under Delivery documents as Truck map. Loading lists print in English.</p>'}
 function output(s,n,idx){return n===3?receipt(s,printLanguage):n===0?documentHTML(s,n,idx):companyForm(s,n===2,printLanguage)}
-function editor(){const separate=s.branchType==='Sample';return choiceLists()+'<section class="panel"><h2>Delivery details</h2>'+grid(s.parentId||s.branchOf?['project','manager','customer','kind',...(s.parentId?[]:['currency']),'dispatch','eta']:['orderNo','projectCode','project','manager','customer','kind','currency','dispatch','eta'],s)+'</section><details '+(separate?'open ':'')+'data-fold="shipping"><summary>Shipping and document details</summary>'+
+function editor(){const separate=s.branchType==='Sample';return choiceLists()+'<section class="panel" data-main><h2>Delivery details</h2>'+grid(s.parentId||s.branchOf?['project','manager','customer','kind',...(s.parentId?[]:['currency']),'dispatch','eta']:['orderNo','projectCode','project','manager','customer','kind','currency','dispatch','eta'],s)+'</section><details '+(separate?'open ':'')+'data-fold="shipping"><summary>Shipping and document details</summary><div data-shipping-main>'+
  '<fieldset><legend>Invoice and packing list header</legend>'+grid(['consignee','contact','shipper','po','invoiceLPO','clientNo','orderDate','issued','destination','terms','goods'],s)+'</fieldset>'+
  '<fieldset><legend>Invoice payment and VAT</legend>'+grid(['payment','reverseCharge','vatRate'],s)+'</fieldset>'+
  '<fieldset><legend>Origin and packing details</legend>'+grid(['originText','summaryHS'],s)+'</fieldset>'+
  '<fieldset><legend>Delivery receipt</legend>'+grid(['originals'],s)+'</fieldset>'+
- '<details data-fold="shipping-ar"><summary>Arabic print fields</summary>'+grid(['consigneeAr','shipperAr','customerAr','destinationAr','termsAr','goodsAr','originAr','wordsAr'],s)+'</details></details>'+(separate?'':'<details class="panel" data-fold="lines"><summary>Order lines</summary>'+(s.parentId?'<p>Order lines are inherited. See Order summary for balances.</p>':'<p><a href="/sample.csv" download>Download CSV template</a></p><label>Import CSV<input type="file" id="csv" accept=".csv,text/csv"></label>'+s.lines.map((l,i)=>l.sample?'':lineEditor(l,i)).join('')+btn('line','Add order line'))+'</details><details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>')+'<details '+(separate?'open ':'')+'class="panel" data-fold="samples"><summary>Delivery samples</summary>'+s.lines.map((l,i)=>l.sample?lineEditor(l,i):'').join('')+btn('sample','Add sample')+'</details><details class="panel" data-fold="trucks"><summary>Truck allocations</summary>'+'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">'+(separate?'':field('numberBase',s.numberBase))+field('sampleNumberBase',s.sampleNumberBase)+'</div>'+'<p>Main and sample trucks start at 1 for each delivery. Mixed loads count as main trucks. Document numbers remain editable.</p>'+mainFirst(truck)+'<div class="actions">'+(separate?'':btn('truck','Add main truck','',true))+btn('sampleTruck','Add sample truck')+'</div>'+'</details>'+artworkControls()+languageControl()+'<div class="actions">'+btn('preview','Preview packing list',1)+btn('preview','Generate invoice · Preview',2)+btn('preview','Preview delivery receipt',3)+btn('save','Save draft','',true)+(s.id?btn('issue','Issue documents')+btn('dispatch','Dispatch delivery'):'')+'</div>'}
+ '</div><details data-fold="shipping-ar"><summary>Arabic print fields</summary>'+grid(['consigneeAr','shipperAr','customerAr','destinationAr','termsAr','goodsAr','originAr','wordsAr'],s)+'</details></details>'+(separate?'':'<details class="panel" data-fold="lines"><summary>Order lines</summary>'+(s.parentId?'<p>Order lines are inherited. See Order summary for balances.</p>':'<p><a href="/sample.csv" download>Download CSV template</a></p><label>Import CSV<input type="file" id="csv" accept=".csv,text/csv"></label>'+s.lines.map((l,i)=>l.sample?'':lineEditor(l,i)).join('')+btn('line','Add order line'))+'</details><details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>')+'<details '+(separate?'open ':'')+'class="panel" data-fold="samples"><summary>Delivery samples</summary>'+s.lines.map((l,i)=>l.sample?lineEditor(l,i):'').join('')+btn('sample','Add sample')+'</details><details class="panel" data-fold="trucks"><summary>Truck allocations</summary>'+'<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">'+(separate?'':field('numberBase',s.numberBase))+field('sampleNumberBase',s.sampleNumberBase)+'</div>'+'<p>Main and sample trucks start at 1 for each delivery. Mixed loads count as main trucks. Document numbers remain editable.</p>'+mainFirst(truck)+'<div class="actions">'+(separate?'':btn('truck','Add main truck','',true))+btn('sampleTruck','Add sample truck')+'</div>'+'</details>'+artworkControls()+'<section class="panel" data-print-options>'+languageControl()+'<div class="actions">'+btn('preview','Preview packing list',1)+btn('preview','Generate invoice · Preview',2)+btn('preview','Preview delivery receipt',3)+'</div></section><div class="actions">'+btn('save','Save draft','',true)+(s.id?btn('issue','Issue documents')+btn('dispatch','Dispatch delivery'):'')+'</div>'}
 function tracking(){return '<section class="panel"><h2>'+esc(s.project)+'</h2><p>'+esc(s.customer)+' · '+esc(s.destination)+'</p><p>Dispatch '+esc(displayDate(s.dispatch))+' · Expected arrival '+esc(displayDate(s.eta)||'—')+'</p><div class="actions">'+docs.map((d,i)=>btn('print',d,i)).join('')+'</div></section>'+mainFirst((t,i,label)=>'<section class="panel"><div class="bar"><h2>'+label+' · '+esc(t.plate)+'</h2><span class="tag">'+esc(t.status)+'</span></div><p>'+esc([t.driver,t.phone,t.type].filter(Boolean).join(' · '))+'</p>'+btn('loading','Print truck loading list',i)+(t.pod?' <a href="/api/shipments/'+s.id+'/pod/'+i+'">Download delivery proof</a>':'')+(t.status!=='Delivered'?'<form data-truck="'+i+'"><div class="grid"><label>Status<select name="status">'+options(['In transit','At border','Detained','Offloading','Delivered'],t.status)+'</select></label><label>Tracking note<input name="note" maxlength="1000"></label><label>Proof for delivery (PDF, JPEG, PNG)<input type="file" name="proof" accept=".pdf,.jpg,.jpeg,.png"></label></div><button class="primary">Save truck update</button></form>':'')+'</section>')+'<section class="panel"><h2>Shipment history</h2>'+s.events.slice().reverse().map(e=>'<p><b>'+esc(e.plate?[truckRoster(s).find(r=>r.truck.plate===e.plate)?.label,e.plate].filter(Boolean).join(' · '):s.orderNo)+' · '+esc(e.status)+'</b><br>'+esc(e.note)+'<br><small>'+esc(dubaiTime(e.at))+' · '+esc(e.actor)+'</small></p>').join('')+'</section>'}
+let tabState={};
+function outboundTabs(){
+ if(!app.ownerDocument)return;
+ const q=selector=>app.querySelector(selector);
+ const fold=name=>q('[data-fold="'+name+'"]');
+ const shipping=fold('shipping'),trucks=fold('trucks'),project=fold('project');
+ const draft=s.stage==='Draft';
+ const first=q('[data-tab-start]');
+ const main=q('[data-main]');
+ const files=q('[data-attachments]');
+ if(files&&q('[data-customs-link]'))files.append(q('[data-customs-link]'));
+ tabs(app,'Outbound sections',[
+  ['Main',main],['Shipping',shipping],['Order lines',fold('lines')],['Order summary',fold('balance')],
+  ['Samples',fold('samples')],['Truck allocations',trucks],['Artwork & signature',fold('art')],
+  ['Print',q('[data-print-options]')],['Project',project],['Documents',files],
+  ['Providers',fold('providers')],['History',fold('history')]
+ ],tabState,'outbound',first);
+ if(shipping)tabs(shipping,'Shipping fields',[['Document details',q('[data-shipping-main]')],['Arabic print fields',fold('shipping-ar')]],tabState);
+ if(files)tabs(files,'Attachments',[['Project documents',q('[data-files="project"]')],['Delivery documents',q('[data-files="delivery"]')]],tabState);
+ if(project)tabs(project,'Project monitoring',[['Deliveries',project.querySelector('.scroll')],['Add linked work',project.querySelector('details')]],tabState);
+ if(trucks){
+  const nodes=direct(trucks,'details');
+  const controls=direct(trucks,'.actions')[0];
+  if(controls&&nodes.length)nodes[0].before(controls);
+  tabs(trucks,'Allocated trucks',nodes.map(el=>[el.querySelector('summary').textContent,el,el.dataset.fold]),tabState,'vehicle');
+ }
+ if(!draft&&main&&s.stage!=='Issued'){
+  const tracked=direct(main,'section');
+  if(tracked.length>1)tabs(main,'Delivery tracking',tracked.map((el,i)=>[i?el.querySelector('h2').textContent:'Overview',el,String(i)]),tabState);
+ }
+}
 function render(){if(!s){past=null;return home()}
+ if(tabState.stage&&tabState.stage!==s.stage)tabState={};tabState.stage=s.stage;
  if(s.stage==='Draft'){
   const priorNumbers=s.trucks.map(t=>truckNumberFields.map(k=>t[k]||''));
   alignSampleNumbers(s);
@@ -241,11 +276,11 @@ function render(){if(!s){past=null;return home()}
   
   if(s.trucks.length===1&&t.pieces===undefined&&s.pieces){t.pieces=s.pieces;dirty=true}
  });
-const opened=new Set([...app.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold));app.innerHTML=btn('back','← All projects')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>'+esc(s.branchType?s.branchType+' · '+s.branchRef+' · ':'')+'Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+returnHistory()+projectPanel(rows,s,btn)+documentPanels(s)+(s.id?'<p><a class="link" target="_blank" rel="noopener" href="/customs.html?outbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation ↗</a></p>':'')+providerSection()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+lockedView());for(const d of app.querySelectorAll('details[data-fold]'))d.open=opened.has(d.dataset.fold);if(s.id)connectFiles(app,s.id,run);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
+app.innerHTML=btn('back','← All projects')+'<div class="bar"><div><h1>'+esc(s.orderNo||'New shipment')+'</h1><span class="tag">'+esc(s.stage)+'</span></div>'+(s.id?btn('reload','Reload shipment')+btn('delete','Move to Recycle Bin'):'')+'</div>'+'<p>'+esc(s.branchType?s.branchType+' · '+s.branchRef+' · ':'')+'Delivery '+esc(s.delivery||1)+' · Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p>'+fleetStatus()+'<span hidden data-tab-start></span>'+returnHistory()+projectPanel(rows,s,btn)+(s.id?'<section class="panel" data-attachments>'+documentPanels(s)+'</section>':'')+ (s.id?'<p data-customs-link><a class="link" href="/customs.html?outbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation</a></p>':'')+providerSection()+(s.stage==='Draft'?editor():'<details class="panel" data-fold="balance"><summary>Order summary</summary><div id="draft-balance">'+balance()+'</div></details>'+'<div data-main>'+lockedView()+'</div>');outboundTabs();if(s.id)connectFiles(app,s.id,run);if(s.stage==='Draft')for(const path of missingFields(s))app.querySelector('[data-path="'+path+'"]')?.setAttribute('aria-invalid','true')}
 function returnHistory(){
  const changes=(s.events||[]).filter(e=>e.status==='Returned to draft');
  if(!changes.length||!['Draft','Issued'].includes(s.stage))return '';
- return '<details><summary>Document history</summary>'+changes.reverse().map(e=>'<p>Returned to draft by '+esc(e.actor)+' · '+esc(dubaiTime(e.at))+'</p>').join('')+'</details>';
+ return '<details data-fold="history"><summary>Document history</summary>'+changes.reverse().map(e=>'<p>Returned to draft by '+esc(e.actor)+' · '+esc(dubaiTime(e.at))+'</p>').join('')+'</details>';
 }
 function lockedView(){
  const controls=(s.stage==='Issued'?btn('reopen','Return to draft')+btn('send','Dispatch delivery'):'');
@@ -260,11 +295,11 @@ function checkDocument(dispatch=false){
   const input=app.querySelector('[data-path="'+path+'"]');
   if(!input)continue;
   input.setAttribute('aria-invalid','true');
-  for(let el=input.parentElement;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+
  }
- if(paths.length){app.querySelector('[aria-invalid]')?.focus();throw Error('Complete the fields marked in red before generating the document.')}
+ if(paths.length){const first=app.querySelector('[aria-invalid]');revealField(first);setTimeout(()=>{if(first?.isConnected)first.focus()},0);throw Error('Complete the fields marked in red before generating the document.')}
  // Price normalization happens on the outgoing copy and on the server.
- if(!s.trucks.some(t=>t.loads.length))throw Error('Assign at least one order line to a truck before generating documents.');
+ if(!s.trucks.some(t=>t.loads.length)){revealField(app.querySelector('[data-fold="trucks"]'));throw Error('Assign at least one order line to a truck before generating documents.')}
 }
 async function saveDraft(){
  validateDates(app);
@@ -439,6 +474,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
  if(a==='summary-excel'||a==='summary-refresh'){await refreshSummary(a==='summary-excel');return}
  if(['back','reload','open'].includes(a)&&dirty&&!confirm('Discard unsaved changes?'))return;
  if(['next','new'].includes(a)&&dirty)throw Error('Save or reload your changes first.');
+ if(['open','new','next'].includes(a))tabState={};
  if(['open','new','next','reload'].includes(a)){combined=false;checkedTrucks=new Set([0])}
  if(a==='delete'){
   if(!confirm('Move delivery '+(s.delivery||1)+' for '+s.orderNo+(s.branchType?' · '+s.branchType+' · '+s.branchRef:'')+' to the Recycle Bin? Only saved changes can be restored.'))return;
@@ -474,7 +510,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   dirty=true;
  }
  if(a==='truck'||a==='sampleTruck'){
-  s.trucks.push({plate:'',driver:'',loads:[],sampleTruck:a==='sampleTruck'});dirty=true
+  tabState.vehicle='truck-'+s.trucks.length;tabState.outbound='Truck allocations';s.trucks.push({plate:'',driver:'',loads:[],sampleTruck:a==='sampleTruck'});dirty=true
  }
  if(a==='dropTruck'){if(!confirm('Remove this truck and its allocations?'))return;s.trucks.splice(i,1);checkedTrucks=new Set([...checkedTrucks].filter(k=>k!==i).map(k=>k>i?k-1:k));dirty=true}
  if(a==='load'){const t=s.trucks[i],samples=sampleDelivery(s,[t]);
@@ -506,7 +542,7 @@ app.addEventListener('submit',e=>{e.preventDefault();const form=e.target;run(asy
  if(form.id==='project-branch'){
   if(dirty)throw Error('Save or reload your current changes before adding a linked delivery.');
   s=await api('/'+form.dataset.root+'/branch','POST',Object.fromEntries(data),form.dataset.version);
-  combined=false;checkedTrucks=new Set([0]);past=null;dirty=false;syncRow();render();
+  tabState={};combined=false;checkedTrucks=new Set([0]);past=null;dirty=false;syncRow();render();
   notice(s.branchType==='Sample'?'Sample draft created. Enter the invoice recipient, consignee and delivery address.':'Linked draft created. Enter the new order lines and check shipping details.');return
  }
  if(form.id==='upload-artwork'){
