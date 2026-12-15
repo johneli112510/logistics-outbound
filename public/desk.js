@@ -105,7 +105,7 @@ app.addEventListener('toggle',async ev=>{
   const data=await response.json();
   if(!response.ok)throw Error(data.error||'Could not load quotations.');
   const amount=v=>v==null?'—':(v/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  panel.innerHTML=data.quotes.length?'<div class="scroll"><table><thead><tr><th>Request</th><th>Status</th><th>Coverage</th><th>Provider</th><th>Quotation</th><th>LPO</th><th>Estimate AED</th><th>Actual AED</th></tr></thead><tbody>'+
+  panel.innerHTML=data.quotes.length?'<div class="scroll"><table><thead><tr><th>Request</th><th>Status</th><th>Coverage</th><th>Provider</th><th>Quotation</th><th>ERP LPO ref.</th><th>Estimate AED</th><th>Actual AED</th></tr></thead><tbody>'+
    data.quotes.map(q=>'<tr><td><a href="/providers.html?quote='+encodeURIComponent(q.id)+'">'+esc(q.title)+'</a></td><td>'+esc(q.stage)+'</td><td>'+
    (q.current?'':'<strong>Review changed delivery</strong><br>')+(q.trucks.map(t=>esc(t.label+' · '+t.plate)).join('<br>')||'Whole delivery')+'</td><td>'+esc(q.provider||'—')+'</td><td>'+esc(q.ref||'—')+'</td><td>'+esc(q.lpo||'—')+'</td><td>'+amount(q.estimate)+'</td><td>'+amount(q.actual)+'</td></tr>').join('')+'</tbody></table></div>':'<p>No quotations linked to this delivery.</p>';
  }catch(err){panel.textContent=err.message}

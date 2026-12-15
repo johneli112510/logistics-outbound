@@ -10,7 +10,7 @@ export function schedule(date,day){
 export function buildViews(data,day,query=''){
  const token=query.trim().toLowerCase();
  const match=r=>!token||[...cells(r),r.search].some(x=>String(x??'').toLowerCase().includes(token));
- const v={focus:[],outbound:[],inbound:[],providers:[],customs:[],main:[],sample:[],alerts:[],review:[]};
+ const v={focus:[],outbound:[],inbound:[],providers:[],customs:[],main:[],sample:[],alerts:[],awards:[]};
  const groups=projects(data.filter(r=>r.kind==='outbound'));
  const roots=new Map(groups.flatMap(g=>g.items.map(i=>[i.id,g.root])));
  for(const r of data){
@@ -34,8 +34,8 @@ export function buildViews(data,day,query=''){
    Object.assign(row,{detail:join(r.party,r.po,r.awb),owner:join(r.owner,r.manager),date:r.eta,action:'Arrival',flag:r.stage==='Received'?'Closed':schedule(r.eta,day)});
    if(match(row)){v.inbound.push(row);if(!['Closed','Later'].includes(row.flag))v.focus.push(row)}
   }else if(r.kind==='providers'){
-   Object.assign(row,{detail:join(r.party,r.provider),action:'Updated',date:isoDate(dubaiTime(r.updated).slice(0,10)),flag:r.stage==='Submitted'?'Review':r.stage==='Approved'?'Closed':'Draft'});
-   if(match(row)){v.providers.push(row);if(row.flag==='Review'){v.review.push(row);v.focus.push(row)}}
+   Object.assign(row,{detail:join(r.party,r.provider),action:'Updated',date:isoDate(dubaiTime(r.updated).slice(0,10)),flag:r.stage==='Awarded'?'Awarded':'Draft'});
+   if(match(row)){v.providers.push(row);if(row.flag==='Awarded')v.awards.push(row)}
   }else if(r.kind==='customs'&&r.stage!=='Archived'){
    Object.assign(row,{date:r.date,action:'Movement',flag:r.alerts.length?r.alerts.length+' reminders':'—'});
    if(match(row))v.customs.push(row);

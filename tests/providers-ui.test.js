@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './signed-client.js';
 import {fixture} from './fixture.js';
-test('Editor opens, calculates, saves and submits a provider offer via the Worker',async()=>{
+test('Editor opens, calculates, saves and records a provider offer via the Worker',async()=>{
  const env=fixture();env.STAFF_ADMIN='tester';
  const nodes=new Map();
  const get=k=>{if(!nodes.has(k))nodes.set(k,{value:'',dataset:{}});return nodes.get(k)};
@@ -26,19 +26,19 @@ test('Editor opens, calculates, saves and submits a provider offer via the Worke
  set('id0',p.id);set('title','Trial');set('ref0','Q-1');set('freight0','1,200');set('days0','3');set('selected',p.id);set('reason','Fastest');
  assert.match(get('#advice').textContent,/1,200.00/);
  get('form').onsubmit({preventDefault(){}});await wait();
- assert.match(root.innerHTML,/Submit for approval/);
- await click('submit');assert.match(root.innerHTML,/Approve selection/);
+ assert.match(root.innerHTML,/Record award/);
+
  const data=await (await fetch('/api/providers/outbound/'+id)).json();
  assert.equal(data.quotes[0].trucks[0].plate,'TR1');
  assert.match(get('#matrix').innerHTML,/Local &lt;test&gt;/);
  assert.match(root.innerHTML,/Move to Recycle Bin/);
  globalThis.confirm=()=>false;await click('bin');
- assert.match(root.innerHTML,/Approve selection/);
+ assert.match(root.innerHTML,/Record award/);
  globalThis.confirm=()=>true;
- set('note','Please verify freight');await click('return');
- assert.match(root.innerHTML,/Please verify freight/);assert.match(root.innerHTML,/Submit for approval/);
- await click('submit');set('note','Checked rate');await click('approve');
- assert.match(root.innerHTML,/Checked rate/);assert.match(root.innerHTML,/Save LPO/);
+ await click('award');
+
+
+ assert.match(root.innerHTML,/ERP LPO reference/);assert.match(root.innerHTML,/Save reference/);
  await click('bin');
  assert.equal((await (await fetch('/api/recycle/quote')).json()).items.length,1);
  await click('company');await click('open-'+p.id);

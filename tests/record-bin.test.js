@@ -44,24 +44,24 @@ test('Unused module tabs work, stale actions fail and provider dependencies surv
  await call(p,'delete',3,200,'admin');await call(bin,'delete',4,200,'admin');
  assert.deepEqual((await call('providers')).records,[]);
 });
-test('Approved quote restored with attachment, shipment stays unchanged, only admin can purge',async()=>{
+test('Awarded quote restored with attachment, shipment stays unchanged, only admin can purge',async()=>{
  const {call,env}=setup();
  const shipment=await call('shipments',{orderNo:'Test',lines:[],trucks:[]},0,201);
  const p=await call('providers/company',{name:'Carrier',approved:true},0,200,'admin');
  const quote=await call('providers/quote',{title:'Hiring',outbound:shipment.id,deliveryRevision:1,truckIndexes:[],reason:'best',selected:p.id,offers:[{id:p.id,currency:'AED',freight:20,ref:'R',days:2}]});
  const path='providers/quote/'+quote.id,file=path+'/file/'+p.id,bin='recycle/quote/'+quote.id;
- await call(file,pdf,1);await call(path+'/submit',{},2);await call(path+'/approve',{},3,200,'admin');
+ await call(file,pdf,1);await call(path+'/award',{},2);
  const before=await call(path);
- await call(path,'delete',4);
+ await call(path,'delete',3);
  assert.equal((await call('providers/outbound/'+shipment.id)).quotes.length,0);
  await call(file,undefined,0,404);
  assert.equal((await call('recycle/quote')).items[0].actor,'staff');
- await call(bin,'delete',5,403);
- await call(bin,{},5);
+ await call(bin,'delete',4,403);
+ await call(bin,{},4);
  assert.equal(await call(file),'%PDF-1.7');
- assert.deepEqual(await call(path),{...before,revision:6});
- await call(path,'delete',6);
- await call(bin,'delete',7,200,'admin');
+ assert.deepEqual(await call(path),{...before,revision:5});
+ await call(path,'delete',5);
+ await call(bin,'delete',6,200,'admin');
  assert.equal(env.POD.get(before.offers[0].file),null);
  assert.equal((await call('shipments/'+shipment.id)).revision,1);
 });

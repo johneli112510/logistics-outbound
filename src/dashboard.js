@@ -1,3 +1,4 @@
+import {quoteStage} from '../public/quote-math.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
 import {truckRoster} from '../public/delivery.js';
@@ -17,7 +18,7 @@ export function brief(kind,s,day=today()){
   return {...base,ref:s.reference,code:d.projectNo,project:d.project,party:s.supplier,owner:d.orderedBy,manager:d.manager,
    po:s.po,awb:d.awb,eta:s.eta};
  }
- if(kind==='providers')return {...base,ref:s.title,party:s.shipment,owner:s.createdBy,provider:s.offers?.find(o=>o.id===s.selected)?.name};
+ if(kind==='providers')return {...base,stage:quoteStage(s.stage),ref:s.title,party:s.shipment,owner:s.createdBy,provider:quoteStage(s.stage)==='Awarded'?s.offers?.find(o=>o.id===s.selected)?.name:''};
  const info=summary(s,day);
  return {...base,ref:s.ref,stage:info.stage,owner:s.owner,project:s.project,party:s.source?.label,date:s.date,
   alerts:info.alerts.map(({title,due,alert,owner})=>({title,due,alert,owner}))};

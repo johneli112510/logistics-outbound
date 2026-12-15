@@ -32,7 +32,7 @@ const btn=(text,act,cls='')=>'<button type="button" class="'+cls+'" data-act="'+
 const field=(label,key,val='',attrs='')=>'<label>'+e(label)+'<input name="'+key+'" value="'+e(val)+'" '+attrs+'></label>';
 const opt=(v,label,sel)=>'<option value="'+e(v)+'" '+(v===sel?'selected':'')+'>'+e(label)+'</option>';
 const select=(label,key,items,sel)=>'<label>'+label+'<select name="'+key+'">'+items.map(([v,l])=>opt(v,l,sel)).join('')+'</select></label>';
-const history=r=>!r.id?'':'<details><summary>Activity &amp; approval history · '+r.history.length+'</summary>'+r.history.slice().reverse().map(x=>'<p class="history">'+dubaiTime(x.at)+' · '+e(x.actor)+' · <b>'+e(x.action)+'</b> '+e(x.note)+'</p>').join('')+'</details>';
+const history=r=>!r.id?'':'<details><summary>Activity history · '+r.history.length+'</summary>'+r.history.slice().reverse().map(x=>'<p class="history">'+dubaiTime(x.at)+' · '+e(x.actor)+' · <b>'+e(x.action)+'</b> '+e(x.note)+'</p>').join('')+'</details>';
 function expiry(s){
  if(!s)return '—';
  const left=Math.round((Date.parse(s)-Date.parse(new Date(Date.now()+14400000).toISOString().slice(0,10)))/86400000);
@@ -42,11 +42,11 @@ async function home(tab=mode){
  const data=await api();records=data.records;admin=data.admin;mode=tab;
  companies=records.filter(x=>x.kind==='company').sort((a,b)=>a.name.localeCompare(b.name));
  const providers=tab==='company',rows=providers?companies:records.filter(x=>x.kind==='quote');
- const headers=providers?['Company','Contact','Coverage','Trade licence','Insurance','Status']:['Project / request','Shipment','Status','Estimate AED','Actual AED','LPO','Created by'];
+ const headers=providers?['Company','Contact','Coverage','Trade licence','Insurance','Status']:['Project / request','Shipment','Status','Estimate AED','Actual AED','ERP LPO ref.','Created by'];
  show('<div class="bar"><h1>Providers &amp; quotations</h1>'+btn(providers?'+ Add provider':'+ New comparison','new','primary')+'</div>'+
  '<div class="actions">'+['quote','company'].map(t=>btn((t==='quote'?'Quotation comparisons':'Provider directory')+' · '+records.filter(x=>x.kind===t).length,t,'tab '+(t===tab?'active':''))).join('')+'</div>'+
  (providers?'<a href="/recycle.html?module=company">Deleted providers</a>':'')+'<section class="panel"><input class="search" type="search" placeholder="Search this list" aria-label="Search this list"><div class="scroll"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
- rows.map(r=>'<tr><td>'+btn(providers?r.name:r.title,'open-'+r.id)+'</td>'+(providers?'<td>'+[r.contact,r.email,r.phone].filter(Boolean).map(e).join('<br>')+'</td><td>'+e(r.coverage)+'</td><td>'+expiry(r.licence)+'</td><td>'+expiry(r.insurance)+'</td><td>'+(r.approved?'Approved':'Pending')+'</td>':
+ rows.map(r=>'<tr><td>'+btn(providers?r.name:r.title,'open-'+r.id)+'</td>'+(providers?'<td>'+[r.contact,r.email,r.phone].filter(Boolean).map(e).join('<br>')+'</td><td>'+e(r.coverage)+'</td><td>'+expiry(r.licence)+'</td><td>'+expiry(r.insurance)+'</td><td>'+(r.approved?'Protected':'Standard')+'</td>':
  '<td>'+e(r.outbound?'Outbound · '+r.shipment:r.inbound?'Inbound · '+r.shipment:'Standalone')+'</td><td><span class="tag">'+r.stage+'</span></td><td>'+(r.estimate==null?'—':money(r.estimate))+'</td><td>'+(r.actual==null?'—':money(r.actual))+'</td><td>'+e(r.lpo)+'</td><td>'+e(r.createdBy)+'</td>')+'</tr>').join('')+'</tbody></table></div>'+
  (rows.length?'':providers?'<p>Add a provider to start collecting quotations.</p>':'<p>Create a comparison for a project, inbound shipment or outbound delivery.</p>')+'</section>');
  $('.search').oninput=ev=>root.querySelectorAll('tbody tr').forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(ev.target.value.toLowerCase()));
@@ -79,14 +79,14 @@ function providerTabs(){
  const form=root.querySelector('form'),history=root.querySelector('details');
  if(!history)return;
  const review=direct(root,'section')[0];
- tabs(root,'Provider sections',[['Main',form],[review?.querySelector('[name="note"]')?'Approval':'Award & costs',review],['Activity & approval history',history]]);
+ tabs(root,'Provider sections',[['Main',form],['ERP reference & costs',review],['Activity history',history]]);
 }
 function company(r){
  const lock=r.approved&&!admin;
  show(top(r,r.name||'New provider')+'<form class="panel"><fieldset '+(lock?'disabled':'')+'><div class="grid">'+
  field('Company name','name',r.name,'required')+field('Contact person','contact',r.contact)+field('Email','email',r.email,'type="email"')+field('Phone','phone',r.phone)+
  field('Service coverage','coverage',r.coverage)+field('Payment terms','terms',r.terms)+dateField('Trade licence expiry','licence',r.licence)+dateField('Insurance expiry','insurance',r.insurance)+
- (admin?select('Provider status','approved',[['no','Pending'],['yes','Approved']],r.approved?'yes':'no'):'<p>'+(r.approved?'Approved':'Pending administrator approval')+'</p>')+'</div></fieldset>'+
+ (admin?select('Directory protection','approved',[['no','Standard'],['yes','Protected']],r.approved?'yes':'no'):'<p>'+(r.approved?'Protected':'Standard')+'</p>')+'</div></fieldset>'+
  (lock?'':'<div class="actions"><button class="primary">Save provider</button></div>')+'</form>'+history(r));
  providerTabs();
  root.onclick=ev=>{if(ev.target.dataset.act==='back')run(back);if(ev.target.dataset.act==='bin')run(()=>discardRecord(r))};
@@ -107,9 +107,9 @@ async function openComparison(r){
  quote(r,d);
 }
 function quote(r,delivery){
- const edit=!r.stage||r.stage==='Draft',approved=r.stage==='Approved',review=r.stage==='Submitted'&&admin;
+ const edit=!r.stage||r.stage==='Draft',awarded=r.stage==='Awarded';
  const offers=r.offers||[];
- const options=[['','Choose provider'],...companies.map(p=>[p.id,p.name+(p.approved?'':' · Pending')])];
+ const options=[['','Choose provider'],...companies.map(p=>[p.id,p.name])];
  const link=r.outbound?'out:'+r.outbound:r.inbound?'in:'+r.inbound:'';
  const routes='<label>Shipment · Inbound or outbound<select name="route">'+opt('','Standalone comparison',link)+
   '<optgroup label="Outbound deliveries">'+outbound.map(x=>opt('out:'+x.id,['Outbound',x.orderNo||'Draft '+x.id.slice(0,8),x.branchType,x.branchRef,'Delivery '+(x.delivery||1),x.project,displayDate(x.dispatch)].filter(Boolean).join(' · '),link)).join('')+'</optgroup>'+
@@ -118,12 +118,12 @@ function quote(r,delivery){
  show(top(r,r.title||'New comparison')+'<form><section class="panel"><div class="bar"><h2 class="compact">Request</h2><span class="tag">'+(r.stage||'Draft')+'</span></div><fieldset '+(edit?'':'disabled')+'><div class="grid">'+field('Project / request name','title',r.title,'required')+routes+field('Maximum transit days (optional)','target',r.target,'inputmode="numeric"')+'</div><div id="truck-scope"></div></fieldset></section>'+ 
  '<section class="panel"><div class="bar"><h2 class="compact">Compare offers</h2>'+(edit?btn('+ Add offer','add'):'')+'</div>'+
  (!companies.length?'<p>Add companies in the provider directory first.</p>':'')+
- '<p class="muted">Enter charges in each quoted currency. The lowest approved offer within the transit target is recommended. Faster transit breaks a tie.</p>'+
+ '<p class="muted">Enter charges in each quoted currency. Prices are for comparison only. Save the Logistics Manager’s selection before recording the award. Create and approve LPOs in the ERP.</p>'+
  '<div class="scroll"><table class="compare"><tbody id="matrix"></tbody></table></div><div class="advice" id="advice"></div>'+
- '<fieldset '+(edit?'':'disabled')+'><div id="choice"></div><label>Selection justification<textarea maxlength="1200" name="reason">'+e(r.reason)+'</textarea></label></fieldset>'+
- (edit?'<div class="actions"><button class="primary">Save draft</button>'+(r.id?btn('Submit for approval','submit'):'')+'</div>':'')+'</section></form>'+
- (review?'<section class="panel">'+field('Review note (required to return)','note')+'<div class="actions">'+btn('Approve selection','approve','primary')+btn('Return for revision','return')+'</div></section>':'')+
- (approved?'<section class="panel"><h2>Award &amp; actual costs</h2><div class="grid"><div>Estimate AED<span class="amount">'+money(r.estimate)+'</span></div><div>Variance AED<span class="amount">'+(r.actual==null?'—':money(r.actual-r.estimate))+'</span></div>'+field('Provider LPO reference','lpo',r.lpo)+field('Actual cost in AED','actual',r.actual==null?'':money(r.actual))+'</div><div class="actions">'+btn('Save LPO & cost','cost','primary')+(r.inbound?btn('Review inbound update','apply'):'')+'</div></section>':'')+history(r));
+ '<fieldset '+(edit?'':'disabled')+'><div id="choice"></div><label>Selection notes (optional)<textarea maxlength="1200" name="reason">'+e(r.reason)+'</textarea></label></fieldset>'+
+ (edit?'<div class="actions"><button class="primary">Save draft</button>'+(r.id?btn('Record award','award'):'')+'</div>':'')+'</section></form>'+
+
+ (awarded?'<section class="panel"><h2>Award &amp; actual costs</h2><p>Copy the LPO reference from the ERP. Saving here creates no purchase order.</p><div class="grid"><div>Estimate AED<span class="amount">'+money(r.estimate)+'</span></div><div>Variance AED<span class="amount">'+(r.actual==null?'—':money(r.actual-r.estimate))+'</span></div>'+field('ERP LPO reference (optional)','lpo',r.lpo)+field('Actual cost in AED','actual',r.actual==null?'':money(r.actual))+'</div><div class="actions">'+btn('Save reference & cost','cost','primary')+(r.inbound?btn('Review inbound update','apply'):'')+'</div></section>':'')+history(r));
  providerTabs();
  const form=$('form'),input=k=>$('[name="'+k+'"]');
  let rows=!r.id&&companies.length?[{currency:'AED',rate:'1'}]:offers.map(o=>({...o})),chosen=r.selected||'';
@@ -141,7 +141,7 @@ function quote(r,delivery){
   el.innerHTML=(needsReview?'<p class="warn">Delivery changed. Previous coverage · '+(saved.map(truckName).join(', ')||'Whole delivery')+'</p>':'')+
     (edit?'<p class="muted">Leave all trucks unchecked for the whole delivery, including future trucks. Select specific trucks for a limited assignment.</p><div class="scope-options">'+delivery.trucks.map((t,i)=>'<label><input type="checkbox" data-truck="'+i+'" '+(selectedTrucks.has(i)?'checked ':'')+(!t.plate?'disabled':'')+'>'+truckName(t)+'</label>').join('')+'</div>':
      '<p>Coverage · '+(saved.map(truckName).join(', ')||'Whole delivery')+'</p>')+
-    (r.stage==='Approved'?'<p>Approved provider and saved costs appear automatically in the outbound delivery.</p>':'');
+    (r.stage==='Awarded'?'<p>Awarded provider and saved costs appear automatically in the outbound delivery.</p>':'');
  }
  scope();
  function matrix(){
@@ -163,8 +163,8 @@ function quote(r,delivery){
    try{o.fils=total(o);$('#total'+i).textContent=money(o.fils)}catch{o.fils=0;$('#total'+i).textContent='Check values'}
   });
   const best=recommend(rows,input('target').value);
-  $('#advice').textContent=best?'Recommended · '+best.name+' · AED '+money(best.fils)+' · '+best.days+' days':'No eligible offer within the target. Check approval, cost and transit days.';
-  $('#choice').innerHTML=select('Selected provider','selected',[['','Choose provider'],...rows.filter(o=>o.id).map(o=>[o.id,o.name+(o.approved?'':' · Pending')])],chosen);
+  $('#advice').textContent=best?'Lowest within target · '+best.name+' · AED '+money(best.fils)+' · '+best.days+' days':'No eligible offer within the target. Check cost and transit days.';
+  $('#choice').innerHTML=select('Selected provider','selected',[['','Choose provider'],...rows.filter(o=>o.id).map(o=>[o.id,o.name])],chosen);
  }
  matrix();
  root.oninput=ev=>{
@@ -213,7 +213,7 @@ function quote(r,delivery){
    }else rows.splice(+a.slice(6),1);
    dirty=true;matrix();return;
   }
-  if(dirty && a!=='cost' && !(review && ['return','approve'].includes(a))){msg.textContent='Save your changes first.';return}
+  if(dirty && a!=='cost'){msg.textContent='Save your changes first.';return}
   if(a.startsWith('file')){
    const i=a.slice(4),picker=$('#upload'+i);
    picker.onchange=()=>{const f=picker.files[0];if(f)run(()=>save('file/'+rows[i].id,f))};
@@ -222,14 +222,17 @@ function quote(r,delivery){
   run(async()=>{
    if(a==='apply')return apply(r);
    if(a==='cost')return save(a,{actual:input('actual').value,lpo:input('lpo').value});
-   if(a==='approve'&&!confirm('Approve this award and lock the comparison?'))return;
-   return save(a,{note:input('note')?.value});
+   if(a==='award'){
+    const winner=r.offers.find(o=>o.id===r.selected);
+    if(!winner){msg.textContent='Choose the provider and save the draft first.';return}
+    if(confirm('Record the Logistics Manager’s award to '+winner.name+' and lock the comparison?'))return save(a,{});
+   }
   });
  };
 }
 async function apply(r){
  const url='/api/inbound/'+r.inbound,s=await api(url),next=inboundChanges(r);
- const labels={provider:'Provider',providerQuotationRef:'Quotation',providerLpoRef:'LPO',providerComparison:'Comparison'};
+ const labels={provider:'Provider',providerQuotationRef:'Quotation',providerLpoRef:'ERP LPO ref.',providerComparison:'Comparison'};
  const preview=Object.entries(next).map(([k,v])=>labels[k]+'\n'+(s.details[k]||'—')+' → '+v).join('\n\n');
  if(!confirm('Update '+s.reference+'? These fields will be replaced.\n\n'+preview))return;
  await api(path(r)+'/apply',{shipmentRevision:s.revision},r.revision);

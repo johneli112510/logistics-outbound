@@ -21,11 +21,11 @@ test('Outbound award and LPO stay with the selected delivery, without modifying 
  const {call,b,get}=await setup(),before=get();
  const q=await call('quote',b),path='quote/'+q.id;
  assert.equal(q.shipment,'770-M402453 · Delivery 2');assert.deepEqual(q.trucks,[{label:'Sample Truck 1',plate:'DX2'}]);
- await call(path+'/submit',{},1);
+
  assert.equal((await call('outbound/'+id)).quotes[0].provider,undefined);
- await call(path+'/approve',{},2);
- await call(path+'/cost',{lpo:'LPO22',actual:'201.55'},3);
- await call(path+'/apply',{shipmentRevision:1},4,409);
+ await call(path+'/award',{},1);
+ await call(path+'/cost',{lpo:'LPO22',actual:'201.55'},2);
+ await call(path+'/apply',{shipmentRevision:1},3,409);
  const award=(await call('outbound/'+id)).quotes[0];
  assert.equal(award.provider,'Cargo');assert.equal(award.ref,'Q-1');assert.equal(award.lpo,'LPO22');assert.equal(award.actual,20155);
  assert.deepEqual((await call('outbound/'+other)).quotes,[]);
@@ -41,10 +41,10 @@ test('Reject ambiguous links, stale revisions, duplicate or unknown trucks and r
  const {call,b,change,shipment}=await setup();
  for(const extra of [{inbound:other},{truckIndexes:[1,1]},{truckIndexes:[3]}])await call('quote',{...b,...extra},0,400);
  await call('quote',{...b,deliveryRevision:2},0,409);
- const q=await call('quote',b);await call('quote/'+q.id+'/submit',{},1);
+ const q=await call('quote',b);
  shipment.trucks[1].plate='NEW';change(shipment);
  assert.equal((await call('outbound/'+id)).quotes[0].current,false);
- await call('quote/'+q.id+'/approve',{},2,409);
+ await call('quote/'+q.id+'/award',{},1,409);
  change({...shipment,deleted:{actor:'tester'}});
  await call('outbound/'+id,undefined,0,409);
  await call('quote',{...b,deliveryRevision:3},0,409);

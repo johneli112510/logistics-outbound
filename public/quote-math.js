@@ -1,3 +1,4 @@
+export const quoteStage=s=>s==='Approved'?'Awarded':s==='Submitted'?'Draft':s;
 // Develop by eligioardales.app
 import {currencyCodes,digits} from './currency.js';
 export const fees={freight:'Freight',clearance:'Clearance',transport:'Transportation',other:'Other charges'};
@@ -20,7 +21,7 @@ export function total(o){
 }
 export const money=fils=>(fils/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 export function recommend(offers,target){
- return offers.filter(o=>o.approved&&o.fils>0&&Number(o.days)>0&&(!target||Number(o.days)<=Number(target)))
+ return offers.filter(o=>o.fils>0&&Number(o.days)>0&&(!target||Number(o.days)<=Number(target)))
  .sort((a,b)=>a.fils-b.fils||a.days-b.days)[0];
 }
 export function inboundChanges(r){

@@ -115,18 +115,18 @@ function intercept(db,prefix,mutate){
  };
  return ()=>assert.ok(hit);
 }
-for(const op of ['submit','approve'])for(const change of ['renamed','unapproved','deleted inbound']){
+for(const op of ['award'])for(const change of ['renamed','deleted provider','deleted inbound']){
  test(op+' rejects concurrent change · '+change,async()=>{
   const {env,call}=setup();
   const s=await call('inbound','POST',0,inbound,'staff',201);
   const p=await call('providers/company','POST',0,{name:'Freight',approved:true},'admin');
   const q=await call('providers/quote','POST',0,{title:'Book',inbound:s.id,selected:p.id,reason:'Cost',offers:[{id:p.id,ref:'Q1',currency:'AED',freight:'100',days:1}]});
   const path='providers/quote/'+q.id;
-  if(op==='approve')await call(path+'/submit','POST',1,{});
-  const rev=op==='submit'?1:2;
+
+  const rev=1;
   const hit=intercept(env.DB,'UPDATE logistics_quotes SET body=',prepare=>{
    if(change==='deleted inbound')prepare("UPDATE inbound_shipments SET body=json_set(body,'$.deleted',1) WHERE id=?").bind(s.id).run();
-   else prepare("UPDATE logistics_quotes SET body=json_set(body,?,?) WHERE id=?").bind(change==='renamed'?'$.name':'$.approved',change==='renamed'?'New':0,p.id).run();
+   else prepare("UPDATE logistics_quotes SET body=json_set(body,?,?) WHERE id=?").bind(change==='renamed'?'$.name':'$.deleted',change==='renamed'?'New':1,p.id).run();
   });
   await call(path+'/'+op,'POST',rev,{},'admin',409);
   hit();assert.equal((await call(path)).revision,rev);

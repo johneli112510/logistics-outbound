@@ -11,7 +11,7 @@ const noQuotes=includeDeleted=>`NOT EXISTS (SELECT 1 FROM logistics_quotes q, js
 export async function moveRecord(req,db,kind,id,record,actor,admin){
  check(Number(req.headers.get('If-Match'))===record.revision,conflict,409);
  const company=kind==='company';
- if(company&&record.approved)check(admin,'Only an administrator can remove an approved provider.',403);
+ if(company&&record.approved)check(admin,'Only an administrator can remove a protected provider.',403);
  const now=new Date().toISOString();
  const result=await db.prepare(`UPDATE ${tableFor(kind)} SET body=json_set(body,'$.deleted',json(?)),revision=revision+1,updated=?
   WHERE id=? AND revision=? AND ${condition(kind)} AND ${active} AND ${company?noQuotes(false):'1'}`)
@@ -25,7 +25,7 @@ export async function recordBin(req,env,admin,kind,id){
  const exists=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(table).first();
  if(!id&&req.method==='GET'){
   if(!exists)return Response.json({admin,items:[],legacy:0});
-  const fields=company?"json_extract(body,'$.name') ref,json_extract(body,'$.contact') project,CASE WHEN json_extract(body,'$.approved') THEN 'Approved' ELSE 'Pending' END stage":
+  const fields=company?"json_extract(body,'$.name') ref,json_extract(body,'$.contact') project,CASE WHEN json_extract(body,'$.approved') THEN 'Protected' ELSE 'Standard' END stage":
    quote?"json_extract(body,'$.title') ref,json_extract(body,'$.shipment') project,json_extract(body,'$.stage') stage":
    "ref,json_extract(body,'$.project') project,CASE WHEN json_extract(body,'$.archived') THEN 'Archived' ELSE json_extract(body,'$.kind') END stage";
   const {results}=await db.prepare(`SELECT id,revision,${fields},json_extract(body,'$.createdBy') creator,

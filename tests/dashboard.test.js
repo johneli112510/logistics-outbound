@@ -32,9 +32,9 @@ test('customs alerts exclude archived cases and Not Required tasks',()=>{
  const v=buildViews([brief('customs',c,day),brief('customs',{...c,archived:true},day)],day);
  assert.equal(v.customs.length,1);assert.equal(v.alerts.length,1);assert.equal(v.alerts[0].flag,'Due today');
 });
-test('submitted quotes and Dubai dates are distinct from deadlines',()=>{
+test('legacy awards and Dubai dates are distinct from deadlines',()=>{
  const v=buildViews(['Draft','Submitted','Approved'].map(stage=>brief('providers',{stage,updated:'2026-12-14T21:05:00Z'},day)),day);
- assert.equal(v.review.length,1);assert.equal(v.focus.length,1);assert.equal(cells(v.review[0])[6],'15/12/2026');
+ assert.equal(v.awards.length,1);assert.equal(v.focus.length,0);assert.equal(cells(v.awards[0])[6],'15/12/2026');
  assert.deepEqual(['','2026-12-14',day,'2026-12-22','2026-12-23'].map(d=>schedule(d,day)),['Date needed','Overdue','Today','Next 7 days','Later']);
 });
 test('dashboard endpoint enforces staff login, pagination and soft deletes without returning document payloads',async()=>{

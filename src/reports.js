@@ -1,3 +1,4 @@
+import {quoteStage} from '../public/quote-math.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
 import {truckRoster} from '../public/delivery.js';
@@ -34,9 +35,9 @@ export function reportRows(kind,s,prints=[]){
    tasks:s.tasks.map(t=>[s.ref,t.phase,t.title,t.owner,t.status,date(t.due),s.archived?'':alertFor(t),t.reference,t.file?'Yes':'No',t.note]),
    alerts:info.alerts.map(a=>[s.ref,s.project,a.title,a.owner,date(a.due),a.alert])};
  }
- if(s.recordKind==='company')return {companies:[[s.name,s.approved?'Approved':'Pending',s.contact,s.email,s.phone,s.coverage,date(s.licence),date(s.insurance),s.terms,s.createdBy,time(s.updated)]]};
- const direction=s.inbound?'Inbound':s.outbound?'Outbound':'Standalone',winner=s.offers.find(o=>o.id===s.selected);
- return {quotes:[[s.title,direction,s.shipment,s.stage,winner?.name,winner?.ref,s.lpo,s.estimate==null?'':s.estimate/100,s.actual==null?'':s.actual/100,s.reason,s.createdBy,time(s.updated),s.id]],
+ if(s.recordKind==='company')return {companies:[[s.name,s.approved?'Protected':'Standard',s.contact,s.email,s.phone,s.coverage,date(s.licence),date(s.insurance),s.terms,s.createdBy,time(s.updated)]]};
+ const direction=s.inbound?'Inbound':s.outbound?'Outbound':'Standalone',winner=quoteStage(s.stage)==='Awarded'?s.offers.find(o=>o.id===s.selected):null;
+ return {quotes:[[s.title,direction,s.shipment,quoteStage(s.stage),winner?.name,winner?.ref,s.lpo,s.estimate==null?'':s.estimate/100,s.actual==null?'':s.actual/100,s.reason,s.createdBy,time(s.updated),s.id]],
   offers:s.offers.map(o=>[s.title,s.shipment,o.name,o.ref,o.currency,o.rate,o.days,o.fils/100,o.id===s.selected?'Yes':'No',s.id])};
 }
 export async function reportPage(db,kind,after=''){

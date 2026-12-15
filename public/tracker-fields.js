@@ -19,7 +19,7 @@ export const shipmentGroups=[
  ['Logistics details',[
   fields[13],fields[16],
   ['providerQuotationRef','Logistics provider quotation reference'],
-  ['providerLpoRef','Logistics provider LPO reference'],
+  ['providerLpoRef','Logistics provider ERP LPO reference'],
   fields[17],fields[14],fields[15],
   ['estimatedDuty','Estimated Custom Duty Amount (AED)','calculated'],
   ['logisticsRemarks','Logistics remarks','textarea'],

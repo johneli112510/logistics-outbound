@@ -4,7 +4,7 @@ import {esc} from './documents.js';
 import {dubaiTime} from './dates.js';
 import {sheet,excelBook} from './summary-excel.js';
 const $=id=>document.getElementById(id);
-const cards={openOut:'Open deliveries',main:'Main trucks',sample:'Sample trucks',openIn:'Open inbound',review:'Quote reviews',alerts:'Customs alerts'};
+const cards={openOut:'Open deliveries',main:'Main trucks',sample:'Sample trucks',openIn:'Open inbound',awards:'Awards',alerts:'Customs alerts'};
 const tabs={focus:'Priorities',outbound:'All deliveries',inbound:'All inbound',providers:'All quotations',customs:'Customs cases'};
 const names={...cards,...tabs};
 let all=[],day='',view='focus',page=0,shown=[],loaded=false,stamp='';
@@ -16,10 +16,10 @@ function render(){
  if(!loaded)return;
  const v=buildViews(all,day,$('search').value);
  const projects=new Set(v.openOut.map(r=>r.root)).size;
- const notes={openOut:projects+(projects===1?' project':' projects'),main:v.main.filter(r=>r.stage==='Detained').length+' detained',sample:'Sample-only loads',openIn:v.openIn.filter(r=>r.flag==='Overdue').length+' overdue',review:'Submitted',alerts:'Individual reminders'};
+ const notes={openOut:projects+(projects===1?' project':' projects'),main:v.main.filter(r=>r.stage==='Detained').length+' detained',sample:'Sample-only loads',openIn:v.openIn.filter(r=>r.flag==='Overdue').length+' overdue',awards:'Recorded',alerts:'Individual reminders'};
  $('cards').innerHTML=Object.entries(cards).map(([k,title])=>'<button data-view="'+k+'" aria-pressed="'+(k===view)+'"><span>'+title+'</span><b>'+v[k].length+'</b><small>'+notes[k]+'</small></button>').join('');
  $('views').innerHTML=Object.entries(tabs).map(([k,title])=>'<button data-view="'+k+'" aria-pressed="'+(k===view)+'">'+title+' · '+v[k].length+'</button>').join('');
- const noDeadlines=['providers','review','customs'].includes(view);
+ const noDeadlines=['providers','awards','customs'].includes(view);
  $('period').querySelector('option:nth-child(2)').disabled=noDeadlines;
  if(noDeadlines&&$('period').value==='Overdue')$('period').value='';
  const rows=v[view],status=$('status').value,period=$('period').value;
@@ -29,7 +29,7 @@ function render(){
  const pages=Math.max(1,Math.ceil(shown.length/per));
  page=Math.min(page,pages-1);
  $('title').textContent=names[view];$('count').textContent=shown.length+' of '+rows.length+' records';
- $('hint').textContent=({focus:'Open deliveries and arrivals due within 7 days, overdue or missing dates, detained loads, submitted quotes and customs reminders.',main:'Undelivered main trucks, including mixed loads. Each row is a truck assigned to a delivery.',sample:'Undelivered sample trucks only. Numbering is separate from main trucks.',alerts:'One row per reminder. Multiple reminders may belong to one case.',customs:'Active cases only. Dates are movement dates. Open Customs alerts for task deadlines.',providers:'Quotation dates show the last update. Provider directory entries are excluded.',review:'Submitted quotations awaiting review. Dates show the last update.',inbound:'Shipment records only. Imported tracker entries remain separate.',openIn:'Expected and partially received shipments, by arrival date.'})[view]||'One row per delivery. Dates use earliest planned truck dispatch or expected arrival in transit.';
+ $('hint').textContent=({focus:'Open deliveries and arrivals due within 7 days, overdue or missing dates, detained loads, and customs reminders.',main:'Undelivered main trucks, including mixed loads. Each row is a truck assigned to a delivery.',sample:'Undelivered sample trucks only. Numbering is separate from main trucks.',alerts:'One row per reminder. Multiple reminders may belong to one case.',customs:'Active cases only. Dates are movement dates. Open Customs alerts for task deadlines.',providers:'Quotation dates show the last update. Provider directory entries are excluded.',awards:'Recorded provider awards. Dates show the last update.',inbound:'Shipment records only. Imported tracker entries remain separate.',openIn:'Expected and partially received shipments, by arrival date.'})[view]||'One row per delivery. Dates use earliest planned truck dispatch or expected arrival in transit.';
  $('rows').innerHTML=shown.slice(page*per,(page+1)*per).map(r=>{
   const [module,ref,project,detail,stage,action,date,flag,owner]=cells(r).map(esc);
   const tone=['Overdue','Detained','Rejected','On hold'].includes(flag)?'late':['Due today','Today','Review'].includes(flag)?'due':'';

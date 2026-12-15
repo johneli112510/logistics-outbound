@@ -2,7 +2,7 @@
 import {sheet,excelBook} from './summary-excel.js';
 import {dubaiTime} from './dates.js';
 const base='Project number|Project name|Customer order|Work type|Work reference|Delivery|Delivery status|';
-const tracker='S.N.|Date (DD/MM/YYYY)|PO number|Supplier|Currency|Amount|Item reference|ETA|Order by|Remarks|Project number|Project name|Project manager|Project team leader|Incoterms|Duty to pay?|Exchange rate|Value in AED|Estimated custom duty amount|Logistics provider|AWB / Delivery order|Remarks|Received date|Storage area|Invoice posted|Released to project?|Remarks|Inbound reference|Provider quotation|Provider LPO|Provider comparison|General remarks|Warehouse|Status|Created by|Last update (Dubai)|Record ID';
+const tracker='S.N.|Date (DD/MM/YYYY)|PO number|Supplier|Currency|Amount|Item reference|ETA|Order by|Remarks|Project number|Project name|Project manager|Project team leader|Incoterms|Duty to pay?|Exchange rate|Value in AED|Estimated custom duty amount|Logistics provider|AWB / Delivery order|Remarks|Received date|Storage area|Invoice posted|Released to project?|Remarks|Inbound reference|Provider quotation|ERP LPO reference|Provider comparison|General remarks|Warehouse|Status|Created by|Last update (Dubai)|Record ID';
 const specs={
  deliveries:['Deliveries',base+'Project manager|Customer|Consignee|Destination|Shipment type|Currency|Dispatch|Expected arrival|Main trucks|Sample trucks|Invoice header|Packing header|Created by|Last update (Dubai)|Record ID'],
  trucks:['Trucks',base+'Truck|Vehicle|Driver|Vehicle type|Dispatch|Truck status|Packing pieces|Invoice no.|Packing list no.|Receipt no.|Record ID'],
@@ -10,8 +10,8 @@ const specs={
  inbound:['Import Materials Tracker',tracker],tracker:['Imported tracker rows',tracker],
  items:['Item balances','Inbound reference|PO|Item|Description|UOM|Expected|Received|Remaining'],
  receipts:['Receipt history','Inbound reference|PO|Delivery note|Receipt date|Item|Quantity|Recorded by|Recorded at (Dubai)'],
- companies:['Providers','Company|Approval|Contact|Email|Phone|Coverage|Licence expiry|Insurance expiry|Payment terms|Created by|Last update (Dubai)'],
- quotes:['Comparisons','Request|Direction|Shipment|Status|Selected provider|Quote reference|Provider LPO|Estimate AED|Actual AED|Reason|Created by|Last update (Dubai)|Record ID'],
+ companies:['Providers','Company|Directory protection|Contact|Email|Phone|Coverage|Licence expiry|Insurance expiry|Payment terms|Created by|Last update (Dubai)'],
+ quotes:['Comparisons','Request|Direction|Shipment|Status|Awarded provider|Quote reference|ERP LPO reference|Estimate AED|Actual AED|Reason|Created by|Last update (Dubai)|Record ID'],
  offers:['Offers','Request|Shipment|Provider|Quote reference|Currency|Rate|Transit days|Total AED|Selected|Comparison ID'],
  cases:['Customs cases','Case|Direction|Shipment|Project|From|To|Mode|Movement date|Owner|Stage|Outstanding|Alerts|Created by|Last update (Dubai)'],
  tasks:['Tasks','Case|Phase|Task|Owner|Status|Due|Alert|Reference|Attachment|Notes'],
