@@ -7,7 +7,7 @@ import {providers} from './providers.js';
 // Develop by eligioardales.app
 import {readIssued,archiveDownload} from '../public/issued-v1.js';
 import {recycle} from './recycle.js';
-import {login,logout,currentSession} from './session.js';
+import {login,logout,currentSession,myAccount} from './session.js';
 import {staffAccounts} from './staff.js';
 import {reportPage} from './reports.js';
 import {tracker} from './tracker.js';
@@ -51,6 +51,7 @@ async function route(req,env,ctx){
   }
   if(p==='/api/session'&&method==='GET')return json({...session,remaining:session.expires-Date.now()});
   const {name:actor,admin}=session;
+  if(p==='/api/my-account')return myAccount(req,env,session,formJSON);
   if(p==='/admin'||p==='/admin.html'||p==='/admin.js'||p==='/api/staff-accounts'){
     check(admin,'Staff administrator access required',403);
     if(p==='/api/staff-accounts')return staffAccounts(req,env,formJSON);

@@ -10,8 +10,8 @@ async function request(body){
 }
 async function refresh(){
  const accounts=await request();
- list.innerHTML=accounts.length?'<table><thead><tr><th>Username</th><th>Status</th><th>Access</th></tr></thead><tbody>'+accounts.map(({username,enabled})=>
-  '<tr><td>'+esc(username)+'</td><td>'+(enabled?'Active':'Disabled')+'</td><td><button data-name="'+esc(username)+'" data-action="'+(enabled?'disable':'enable')+'">'+(enabled?'Disable':'Enable')+'</button></td></tr>').join('')+'</tbody></table>':'<p>No managed accounts yet.</p>';
+ list.innerHTML=accounts.length?'<table><thead><tr><th>Username</th><th>Status</th><th>Access</th></tr></thead><tbody>'+accounts.map(({username,enabled,self})=>
+  '<tr><td>'+esc(username)+'</td><td>'+(enabled?'Active':'Disabled')+'</td><td>'+(self?'Use My account':'<button data-name="'+esc(username)+'" data-action="'+(enabled?'disable':'enable')+'">'+(enabled?'Disable':'Enable')+'</button>')+'</td></tr>').join('')+'</tbody></table>':'<p>No managed accounts yet.</p>';
 }
 async function run(action){
  form.inert=list.inert=true;

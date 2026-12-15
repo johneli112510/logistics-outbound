@@ -80,3 +80,57 @@ test('wrong password and cross-origin sign-in rejected; repeated failures thrott
   assert.ok(!r.headers.has('Set-Cookie'));
  }
 });
+test('administrator conversion preserves access and retires both old sessions and the legacy fallback',async()=>{
+ const {login,call,env}=client(),a=await login('admin','test-only-admin'),b=await login('admin','test-only-admin');
+ assert.equal((await (await call('/api/my-account',a)).json()).sessions,2);
+ const change={action:'change',current:'test-only-admin',password:'updated-test-only'};
+ assert.equal((await call('/api/my-account',a,change)).status,200);
+ for(const c of [a,b])assert.equal((await call('/api/session',c)).status,401);
+ assert.equal((await call('/api/login','',{username:'admin',password:change.current})).status,401);
+ env.STAFF_USERS='{}';
+ const c=await login('admin',change.password);
+ assert.equal((await call('/api/staff-accounts',c)).status,200);
+ assert.equal((await call('/api/staff-accounts',c,{name:'admin',action:'disable'})).status,409);
+});
+test('self service rejects wrong password, short password and cross-site requests',async()=>{
+ const {call,login}=client(),c=await login(),p={action:'change',current:'test-only-coord',password:'new-password'};
+ assert.equal((await call('/api/my-account',c,{...p,current:'invalid'})).status,403);
+ assert.equal((await call('/api/my-account',c,{...p,password:'short'})).status,400);
+ assert.equal((await call('/api/my-account',c,p,{Origin:'https://another.test'})).status,403);
+ assert.equal((await call('/api/session',c)).status,200);
+});
+test('managed staff change and disabling migrated staff never reactivate original login',async()=>{
+ const {login,call}=client(),a=await login('admin','test-only-admin'),c=await login();
+ const edit=async (cookie,current,password)=>assert.equal((await call('/api/my-account',cookie,{action:'change',current,password})).status,200);
+ await edit(c,'test-only-coord','first-change');
+ await edit(await login('coordinator','first-change'),'first-change','next-change');
+ const other=await login('coordinator','next-change');
+ for(const action of ['reset','disable'])assert.equal((await call('/api/staff-accounts',a,{action,name:'coordinator',password:'reset-test'})).status,200);
+ assert.equal((await call('/api/session',other)).status,401);
+ for(const password of ['test-only-coord','reset-test'])assert.equal((await call('/api/login','',{username:'coordinator',password})).status,401);
+});
+test('logout all applies only to current user',async()=>{
+ const {login,call}=client(),a=await login(),b=await login(),other=await login('admin','test-only-admin');
+ assert.equal((await call('/api/my-account',a,{action:'logout-all',name:'admin'})).status,200);
+ for(const c of [a,b])assert.equal((await call('/api/session',c)).status,401);
+ assert.equal((await call('/api/session',other)).status,200);
+});
+test('new accounts reject case variants of reserved and managed names',async()=>{
+ const {login,call}=client(),a=await login('admin','test-only-admin');
+ for(const [name,status] of [['ADMIN',409],['Coordinator',409],['Driver',200],['driver',409]]){
+  assert.equal((await call('/api/staff-accounts',a,{action:'create',name,password:'temporary-test'})).status,status);
+ }
+});
+test('account limit spans different sources and expires',async()=>{
+ const {call,env}=client();
+ for(let i=0;i<31;i++)assert.equal((await call('/api/login','',{username:'coordinator',password:'test-wrong'},{'CF-Connecting-IP':'192.0.2.'+(i+1)})).status,i===30?429:401);
+ await env.DB.prepare('UPDATE desk_login_limits SET until_ms=1').run();
+ assert.equal((await call('/api/login','',{username:'coordinator',password:'test-only-coord'})).status,200);
+});
+test('successful login does not clear other failures for the office',async()=>{
+ const {call}=client(),attempt=(username,password)=>call('/api/login','',{username,password},{'CF-Connecting-IP':'192.0.2.10'});
+ for(let i=0;i<29;i++)assert.equal((await attempt('coordinator','test-wrong')).status,401);
+ assert.equal((await attempt('admin','test-only-admin')).status,200);
+ assert.equal((await attempt('admin','incorrect')).status,401);
+ assert.equal((await attempt('other','incorrect')).status,429);
+});

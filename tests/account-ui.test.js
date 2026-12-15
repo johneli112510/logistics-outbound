@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const source=readFileSync(new URL('../public/session.js',import.meta.url),'utf8');
+test('account dialog checks confirmation, respects unsaved work and signs out after accepted change',async()=>{
+ const controls={},node=key=>controls[key]??={dataset:{},setAttribute(){},querySelector:node};
+ const session=node('#logout'),form=node('form'),dialog=node('dialog'),requests=[];
+ let open=false,departed=false,allow=false;
+ session.parentElement=node('bar');session.before=()=>{};
+ const document={querySelector:node,createElement:node,body:{append(){},replaceChildren(){}},addEventListener(){}};
+ dialog.showModal=()=>open=true;dialog.close=()=>{open=false;dialog.onclose()};
+ form.elements={current:{value:'current-only'},password:{value:'new-test-password'},repeat:{value:'bad-match'}};
+ form.reset=()=>Object.values(form.elements).forEach(i=>i.value='');
+ const fetch=async(path,opts={})=>{
+  if(opts.body)requests.push(JSON.parse(opts.body));
+  return Response.json({name:'test',remaining:60000,sessions:2,ok:true});
+ };
+ runInNewContext(source,{document,fetch,AbortSignal,Event,CustomEvent,confirm:()=>true,window:{addEventListener(){},dispatchEvent:()=>allow},location:{replace:()=>departed=true},setTimeout(){},clearTimeout(){}});
+ await node('button').onclick();assert.ok(open);
+ assert.match(node('[data-info]').textContent,/Active sessions 2/);
+ const submit=()=>{form.onsubmit({preventDefault(){}});return new Promise(resolve=>setImmediate(resolve))};
+ await submit();assert.match(node('[role=alert]').textContent,/do not match/);
+ form.elements.repeat.value=form.elements.password.value;
+ await submit();assert.equal(requests.length,0);
+ allow=true;await submit();
+ assert.deepEqual(requests,[{action:'change',current:'current-only',password:'new-test-password'}]);
+ assert.ok(departed);
+ node('[data-close]').onclick();assert.equal(form.elements.current.value,'');
+});
