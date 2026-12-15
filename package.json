@@ -1,1 +1,20 @@
-{"name":"logistics-outbound","version":"0.4.12","private":true,"type":"module","scripts":{"deploy":"npx wrangler@4 deploy --keep-vars","test":"node --test tests/*.test.js"},"engines":{"node":">=22.13.0"}}
+{
+  "name": "logistics-outbound",
+  "version": "0.4.13",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "npm run dry && wrangler deploy --keep-vars",
+    "test": "node --test tests/*.test.js",
+    "check": "node scripts/preflight.mjs && npm test",
+    "drill": "node scripts/drill.mjs",
+    "dry": "npm run check && npm run drill && wrangler deploy --dry-run"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "miniflare": "4.20251118.1",
+    "wrangler": "4.50.0"
+  }
+}

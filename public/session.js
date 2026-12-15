@@ -70,6 +70,8 @@
    const data=await response.json();
    if(user.dataset.name&&user.dataset.name!==data.name)return location.reload();
    user.dataset.name=data.name;
+   if(!data.admin)document.getElementById?.('manage-desk')?.remove();
+   if(data.admin&&!document.querySelector('#manage-desk')){const link=document.createElement('a');link.id='manage-desk';link.href='/admin';link.textContent='Admin';account.before(link)}
    user.textContent=data.name;
    clearTimeout(expires);
    expires=setTimeout(leave,Math.max(0,data.remaining-(Date.now()-started)));

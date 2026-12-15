@@ -114,3 +114,4 @@ header{flex-wrap:wrap}header a{color:#fff}
 #account-panel input{display:block;width:100%;margin-top:4px}
 #account-panel [role=alert]{color:#9a241d}
 #account-panel .actions{display:flex;gap:8px;flex-wrap:wrap;position:static}
+.staff-session #manage-desk{color:white}

@@ -6,5 +6,5 @@
 <label>Username<input name="name" required maxlength="64" pattern="[a-zA-Z0-9_.\-]+" autocomplete="off"></label>
 <label>Password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
 </div><button class="primary" name="action" value="create">Create user</button> <button name="action" value="reset">Reset password</button></form>
-<div id="accounts"></div><footer class="developer-credit"><a href="https://eligioardales.app">Develop by eligioardales.app</a></footer>
+<div id="accounts"></div><section class="panel" id="recovery"><h2>Backup and recovery</h2><p>Copies saved records and files to private storage. Pause staff edits before starting.</p><p id="backup-settings"></p><div class="actions"><button id="copy-now" disabled class="primary">Create backup</button> <button id="reload-backups">Refresh</button></div><p role="status" id="backup-message"></p><div class="scroll" id="copies"></div></section><script type="module" src="/recovery.js"></script><footer class="developer-credit"><a href="https://eligioardales.app">Develop by eligioardales.app</a></footer>
 </main><script type="module" src="/admin.js"></script></body></html>

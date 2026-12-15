@@ -1,3 +1,4 @@
+import {backup,recovery} from './recovery.js';
 import {ensureLinks,unlinked} from './link-guards.js';
 import {ensureRegister,freeNumbers,numberArgs,pinnedScopes,pinArgs,hydrate} from './integrity.js';
 import {attachments} from './attachments.js';
@@ -51,6 +52,7 @@ async function route(req,env,ctx){
   }
   if(p==='/api/session'&&method==='GET')return json({...session,remaining:session.expires-Date.now()});
   const {name:actor,admin}=session;
+  if(p==='/api/recovery'){check(admin,'Administrator required',403);return recovery(req,env,formJSON,actor)}
   if(p==='/api/my-account')return myAccount(req,env,session,formJSON);
   if(p==='/admin'||p==='/admin.html'||p==='/admin.js'||p==='/api/staff-accounts'){
     check(admin,'Staff administrator access required',403);
@@ -183,7 +185,7 @@ async function route(req,env,ctx){
   }
   return json({...s,revision:row.revision+1})
 }
-export default {async scheduled(event,env,ctx){await reminders(env,ctx);console.log('Customs reminder scan',env.CUSTOMS_EMAIL==='enabled'?'finished':'disabled')},async fetch(req,env,ctx){
+export default {async scheduled(event,env,ctx){if(env.DAILY_BACKUP==='enabled')ctx.waitUntil(backup(env,'Scheduled').then(info=>console.log('Backup complete',info.id)));await reminders(env,ctx);console.log('Customs reminder scan',env.CUSTOMS_EMAIL==='enabled'?'finished':'disabled')},async fetch(req,env,ctx){
  let res;try{res=await route(req,env,ctx)}catch(e){const path=new URL(req.url).pathname;
  if(!e.status)console.error('Logistics request failed',req.method,path,e.name,e.message);
  const message=path==='/api/shipments'&&req.method==='GET'?'Shipment list unavailable. Check the DB binding and the shipments table.':
