@@ -18,6 +18,7 @@ try{
   return JSON.parse(text);
  }
  await call('login',{username:'drill',password:'local-test-account'});
+ assert.equal((await call('dashboard?module=outbound')).rows[0].id,'demo');
  assert.equal((await call('health')).checks.find(c=>c.label==='Database').level,'pass');
  const {id}=await call('recovery',{action:'create'});
  assert.equal((await call('recovery')).history[0].id,id);

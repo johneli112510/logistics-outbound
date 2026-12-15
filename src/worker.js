@@ -1,3 +1,4 @@
+import {dashboard} from './dashboard.js';
 import {health} from './health.js';
 import {backup,recovery} from './recovery.js';
 import {ensureLinks,unlinked} from './link-guards.js';
@@ -53,6 +54,7 @@ async function route(req,env,ctx){
   }
   if(p==='/api/session'&&method==='GET')return json({...session,remaining:session.expires-Date.now()});
   const {name:actor,admin}=session;
+  if(p==='/api/dashboard'){check(method==='GET','Read only',405);return dashboard(env.DB,url)}
   if(p==='/api/health'){check(admin,'Administrator required',403);check(method==='GET','Read only',405);return health(env)}
   if(p==='/api/recovery'){check(admin,'Administrator required',403);return recovery(req,env,formJSON,actor)}
   if(p==='/api/my-account')return myAccount(req,env,session,formJSON);

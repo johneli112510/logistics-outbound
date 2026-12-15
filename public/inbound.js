@@ -129,4 +129,4 @@ app.addEventListener('submit',e=>{
   }else redisplay(await request('/'+shipment.id+'/receive',{reference:data.get('reference'),date:data.get('date'),quantities:data.getAll('qty').map(Number)}),form);
  });
 });
-run(list);
+run(async()=>{await list();const id=new URLSearchParams(globalThis.location?.search||'').get('record');if(id&&/^[a-f0-9-]{36}$/.test(id))detail(await request('/'+id))});

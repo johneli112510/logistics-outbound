@@ -572,4 +572,4 @@ preview.querySelector('#attest').addEventListener('click',async e=>{
 preview.querySelector('#close-preview').addEventListener('click',()=>preview.close());
 window.addEventListener('afterprint',()=>{attestationPrinting=false});
 preview.addEventListener('close',()=>{attestationPrinting=false;preview.querySelector('.preview-pages').replaceChildren();paper.replaceChildren()});
-run(async()=>{rows=await api('');render()});
+run(async()=>{rows=await api('');render();const id=new URLSearchParams(globalThis.location?.search||'').get('record');if(id&&rows.some(r=>r.id===id)){s=await api('/'+id);syncRow();await refreshChoices();render()}else if(id)notice('Delivery unavailable. Refresh the dashboard.')});

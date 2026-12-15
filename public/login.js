@@ -17,8 +17,8 @@ form.onsubmit=async e=>{
   if(!response.ok||!data.ok)throw Error(data.error||'Login failed.');
   password.value='';
   const target=new URL(new URLSearchParams(location.search).get('next')||'/',location.origin);
-  const safe=target.origin===location.origin&&/^\/(?:inbound|admin|recycle|tracker|providers|customs|reports)(?:\.html)?$/.test(target.pathname);
-  location.replace(safe?target.pathname+target.search:'/');
+  const safe=target.origin===location.origin&&((target.pathname==='/'&&target.searchParams.has('record'))||/^\/(?:dashboard|inbound|admin|recycle|tracker|providers|customs|reports)(?:\.html)?$/.test(target.pathname));
+  location.replace(safe?target.pathname+target.search:'/dashboard.html');
  }catch(err){
   error.textContent=err instanceof SyntaxError?'Unable to reach Logistics Desk. Please try again.':err.message;
   password.value='';password.focus();submit.disabled=false;submit.textContent='Log in';

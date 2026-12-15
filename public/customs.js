@@ -263,4 +263,4 @@ root.onsubmit=ev=>{
 window.addEventListener('beforeunload',ev=>{if(dirty){ev.preventDefault();ev.returnValue=''}});
 window.addEventListener('desk-before-logout',ev=>{if(!canLeave())ev.preventDefault()});
 window.addEventListener('desk-signed-out',()=>dirty=false);
-run(home);
+run(async()=>{await home();const id=params.get('record');if(id&&/^[a-f0-9-]{36}$/.test(id))await openCase(id)});
