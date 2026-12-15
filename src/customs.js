@@ -1,3 +1,4 @@
+import {liveParent} from './link-guards.js';
 import {moveRecord} from './record-bin.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
@@ -182,9 +183,10 @@ export async function customs(req,env,actor,admin,json,ctx){
  let result;
  try{
   check(new TextEncoder().encode(body).length<=900000,'Case history limit reached.',413);
-  result=row?await db.prepare('UPDATE customs_cases SET revision=revision+1,updated=?,body=? WHERE id=? AND revision=?').bind(now,body,id,rev).run():
-   await db.prepare('INSERT INTO customs_cases (id,ref,revision,updated,body) VALUES (?,?,1,?,?) ON CONFLICT DO NOTHING').bind(id,r.ref,now,body).run();
-  check(result.meta.changes,'Duplicate case reference or stale record. Refresh and check.',409);
+  const parent=liveParent(r);
+  result=row?await db.prepare('UPDATE customs_cases SET revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND '+parent.sql).bind(now,body,id,rev,...parent.args).run():
+   await db.prepare('INSERT INTO customs_cases (id,ref,revision,updated,body) SELECT ?,?,1,?,? WHERE '+parent.sql+' ON CONFLICT DO NOTHING').bind(id,r.ref,now,body,...parent.args).run();
+  check(result.meta.changes,'Duplicate case reference, stale record or inactive shipment. Refresh and check.',409);
  }catch(err){if(file)await env.POD.delete(file);throw err}
  if(previous)await env.POD.delete(previous);
  if(!op||op==='task')notifyCase(env,ctx,{...r,id},rev+1,[t?t.title+' · '+t.status:'New case'],t?[t.owner]:[]);

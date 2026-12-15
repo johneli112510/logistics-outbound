@@ -1,3 +1,5 @@
+import {ensureLinks,unlinked} from './link-guards.js';
+import {ensureRegister,freeNumbers,numberArgs,pinnedScopes,pinArgs,hydrate} from './integrity.js';
 import {attachments} from './attachments.js';
 import {customs,reminders} from './customs.js';
 import {branchDraft,projectGuard,guardArgs} from './projects.js';
@@ -12,7 +14,7 @@ import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
 import {artwork} from './artwork.js';
-import {numbers,freeNumbers,catalog,edited,protectBalance,insert,nextDelivery,archive} from './orders.js';
+import {numbers,catalog,edited,protectBalance,insert,nextDelivery,archive} from './orders.js';
 import {check,draft,dispatch,updateTruck} from './model.js';
 const json=(v,status=200)=>Response.json(v,{status});
 async function formJSON(req,optional=false){
@@ -84,9 +86,10 @@ async function route(req,env,ctx){
   check(m,'Unknown endpoint',404);const row=await db.prepare('SELECT * FROM shipments WHERE id=?').bind(m[1]).first();check(row,'Shipment missing',404);
   let s=JSON.parse(row.body);const op=m[2]||m[4],idx=Number(m[3]);
   check(!s.deleted,'Document deleted',404);
+  hydrate(s);
   if(op==='print-register'&&['GET','POST'].includes(method)){
     if(method==='POST')check(Number(req.headers.get('If-Match'))===row.revision,'Reload this shipment before printing.',409);
-    return printRegister(db,s,method,method==='POST'?await formJSON(req):null,url.searchParams.get('sequence'),url.searchParams.get('scope'));
+    return printRegister(db,s,method,method==='POST'?await formJSON(req):null,url.searchParams.get('sequence'),url.searchParams.get('scope'),row.revision);
   }
   if(method==='GET'&&op==='documents'){
     check(s.snapshot,'No issued copy for this delivery',404);
@@ -108,10 +111,11 @@ async function route(req,env,ctx){
   }
   const previous=s;
   if(!op&&method==='DELETE'){
+    await ensureLinks(db);
     const record={...s,deleted:{actor,at:now,orderKey:row.order_no}};
-    const result=await db.prepare('UPDATE shipments SET order_no=?,body=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? OR (json_extract(body,\'$.branchOf\')=? AND json_extract(body,\'$.deleted\') IS NULL))')
-      .bind('@delivery/deleted/'+s.id,JSON.stringify(record),now,s.id,row.revision,'@delivery/'+s.id,s.id).run();
-    check(result.meta.changes,'Reload the document. Move dependent deliveries and sub-projects to the Recycle Bin first.',409);
+    const result=await db.prepare('UPDATE shipments SET order_no=?,body=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? OR (json_extract(body,\'$.branchOf\')=? AND json_extract(body,\'$.deleted\') IS NULL)) AND '+unlinked('outbound'))
+      .bind('@delivery/deleted/'+s.id,JSON.stringify(record),now,s.id,row.revision,'@delivery/'+s.id,s.id,s.id,s.id).run();
+    check(result.meta.changes,'Reload the document. Move linked quotations, customs cases, dependent deliveries and sub-projects to the Recycle Bin first.',409);
     return json({deleted:true});
   }
   if(s.stage==='Draft'&&method==='POST'&&['issue','dispatch'].includes(op))draft(s,s);
@@ -148,15 +152,20 @@ async function route(req,env,ctx){
       check(ext,'Use a PDF, JPEG or PNG proof');pod={key:s.id+'/'+crypto.randomUUID(),ext,type:{pdf:'application/pdf',jpg:'image/jpeg',png:'image/png'}[ext]};pending={file,pod}}
     updateTruck(s,idx,form.get('status'),form.get('note')||'',pod,actor)
   }else check(false,'Unsupported operation',405);
+  await ensureRegister(db);
   if(pending)await env.POD.put(pending.pod.key,pending.file.stream());
   const storageKey=(s.parentId||s.branchOf)?row.order_no:s.orderNo||'@delivery/draft/'+s.id;
   const rename=!s.parentId&&!s.branchOf&&(previous.orderNo!==s.orderNo||previous.projectCode!==s.projectCode);
-  const res=await db.prepare('UPDATE shipments SET order_no=?,revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? AND id<>?) AND '+freeNumbers+' AND '+projectGuard+" AND NOT EXISTS(SELECT 1 FROM shipments linked WHERE json_extract(linked.body,'$.branchOf')=?)")
-   .bind(storageKey,now,JSON.stringify(s),s.id,row.revision,storageKey,s.id,s.id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s,previous),rename?s.id:null).run();
+  // Returning for correction and adding proof do not claim a new number.
+  const validateNumbers=op!=='return-to-draft'&&op!=='events';
+  const registrationGuard=validateNumbers?freeNumbers+' AND '+pinnedScopes:'1';
+  const registrationArgs=validateNumbers?[...numberArgs(s),...pinArgs(previous,s)]:[];
+  const res=await db.prepare('UPDATE shipments SET order_no=?,revision=revision+1,updated=?,body=? WHERE id=? AND revision=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_no=? AND id<>?) AND '+registrationGuard+' AND '+projectGuard+" AND NOT EXISTS(SELECT 1 FROM shipments linked WHERE json_extract(linked.body,'$.branchOf')=?)")
+   .bind(storageKey,now,JSON.stringify(s),s.id,row.revision,storageKey,s.id,...registrationArgs,...guardArgs(s,previous),rename?s.id:null).run();
   if(!res.meta.changes){
     if(pending)await env.POD.delete(pending.pod.key);
     if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);
-    check(false,'Check duplicate project, order or document numbers. A project with linked deliveries cannot be renumbered. Reload to check changes.',409)
+    check(false,'Check duplicate project, order or document numbers. Keep registered trucks in their original positions and linked project references unchanged. Reload to check changes.',409)
   }
   if(['issue','dispatch','events','return-to-draft'].includes(op)){
     const status=s.events.at(-1).status;

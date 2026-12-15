@@ -1,3 +1,4 @@
+import {liveParent} from './link-guards.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
 const conflict='This record changed. Refresh and try again.';
@@ -42,11 +43,12 @@ export async function recordBin(req,env,admin,kind,id){
  const r=JSON.parse(row.body),now=new Date().toISOString();
  if(!purge){
   check(!r.deleted.purging,'Permanent deletion has started. Ask the administrator to finish cleanup.',409);
+  const parent=liveParent(r);
   const providersReady=quote?`NOT EXISTS(SELECT 1 FROM json_each(logistics_quotes.body,'$.offers') o
     WHERE NOT EXISTS (SELECT 1 FROM logistics_quotes p WHERE p.kind='company' AND p.id=json_extract(o.value,'$.id') AND json_extract(p.body,'$.deleted') IS NULL))`:'1';
   const result=await db.prepare(`UPDATE ${table} SET body=json_remove(body,'$.deleted'),revision=revision+1,updated=?
-   WHERE id=? AND revision=? AND ${conditionSQL} AND ${removed} AND ${providersReady}`).bind(now,id,row.revision).run();
-  check(result.meta.changes,quote?'Restore the linked providers first, then refresh and try again.':conflict,409);
+   WHERE id=? AND revision=? AND ${conditionSQL} AND ${removed} AND ${providersReady} AND ${parent.sql}`).bind(now,id,row.revision,...parent.args).run();
+  check(result.meta.changes,company?conflict:'Restore the linked shipment and providers first, then refresh and try again.',409);
   return Response.json({restored:true});
  }
  const keys=(quote?r.offers:company?[]:r.tasks).map(t=>t.file).filter(Boolean);

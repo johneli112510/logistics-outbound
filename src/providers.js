@@ -1,3 +1,4 @@
+import {liveParent} from './link-guards.js';
 import {moveRecord} from './record-bin.js';
 // Develop by eligioardales.app
 import {truckRoster} from '../public/delivery.js';
@@ -193,13 +194,22 @@ export async function providers(req,env,actor,admin,json){
  const body=JSON.stringify(data);
  const deliveryGuard=deliveryRevision?'EXISTS (SELECT 1 FROM shipments WHERE id=? AND revision=?)':'1';
  const verifyProviders=kind==='quote'&&!op;
- const guard=deliveryGuard+(verifyProviders?` AND NOT EXISTS(SELECT 1 FROM json_each(?) o WHERE NOT EXISTS
+ let guard=deliveryGuard+(verifyProviders?` AND NOT EXISTS(SELECT 1 FROM json_each(?) o WHERE NOT EXISTS
   (SELECT 1 FROM logistics_quotes p WHERE p.kind='company' AND p.id=o.value AND json_extract(p.body,'$.deleted') IS NULL))`:'');
  const params=deliveryRevision?[data.outbound,deliveryRevision]:[];
  if(verifyProviders)params.push(JSON.stringify(data.offers.map(o=>o.id)));
+ if(kind==='quote'&&op!=='return'){
+  const parent=liveParent(data);
+  guard+=' AND '+parent.sql;params.push(...parent.args);
+  if(op==='submit'||op==='approve'){
+   guard+=` AND EXISTS(SELECT 1 FROM logistics_quotes p WHERE p.kind='company' AND p.id=?
+    AND json_extract(p.body,'$.deleted') IS NULL AND json_extract(p.body,'$.approved')=1 AND json_extract(p.body,'$.name')=?)`;
+   params.push(data.selected,data.offers.find(o=>o.id===data.selected).name);
+  }
+ }
  if(old){
   const res=await db.prepare('UPDATE logistics_quotes SET body=?,revision=revision+1,updated=? WHERE id=? AND revision=? AND '+guard).bind(body,now,id,old.revision,...params).run();
-  if(!res.meta.changes){if(file)await env.POD.delete(file);check(false,'Record changed. Reopen it.',409)}
+  if(!res.meta.changes){if(file)await env.POD.delete(file);check(false,'Record, shipment or provider changed. Reopen it.',409)}
   if(file&&offer.file)await env.POD.delete(offer.file);
  }else{
   const res=await db.prepare('INSERT INTO logistics_quotes (id,kind,revision,updated,body) SELECT ?,?,1,?,? WHERE '+guard).bind(key,kind,now,body,...params).run();

@@ -1,9 +1,11 @@
+import {ensureLinks,unlinked} from './link-guards.js';
+import {ensureRegister,freeNumbers,numberArgs} from './integrity.js';
 import {purgeAttachments} from './attachments.js';
 import {recordBin} from './record-bin.js';
 import {projectGuard,guardArgs} from './projects.js';
 // Develop by eligioardales.app
 import {check} from './model.js';
-import {freeNumbers} from './orders.js';
+
 
 const conflict='The record changed. Refresh the Recycle Bin and try again.';
 const deleted="json_type(body,'$.deleted')='object'";
@@ -40,13 +42,14 @@ export async function recycle(req,env,admin){
   check(!s.deleted.purging,'Permanent deletion has started. Ask the administrator to finish it.',409);
   let result;
   if(outbound){
+   await ensureRegister(db);
    const key=s.deleted.orderKey;
    check(key&&s.id===id,'Cannot restore an incomplete delivery.',409);
    result=await db.prepare(`UPDATE shipments SET order_no=?,body=json_remove(body,'$.deleted'),revision=revision+1,updated=?
     WHERE id=? AND revision=? AND ${deleted}
     AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments parent WHERE parent.id=? AND json_extract(parent.body,'$.deleted') IS NULL))
     AND NOT EXISTS(SELECT 1 FROM shipments other WHERE other.order_no=? AND other.id<>?)
-    AND ${freeNumbers} AND ${projectGuard}`).bind(key,now,id,row.revision,s.parentId||s.branchOf||null,s.parentId||s.branchOf||null,key,id,id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s)).run();
+    AND ${freeNumbers} AND ${projectGuard}`).bind(key,now,id,row.revision,s.parentId||s.branchOf||null,s.parentId||s.branchOf||null,key,id,...numberArgs(s),...guardArgs(s)).run();
    check(result.meta.changes,'Restore earlier deliveries first. Check for a reused order, delivery or document number, then refresh.',409);
   }else{
    result=await db.prepare(`UPDATE inbound_shipments SET body=json_remove(body,'$.deleted'),revision=revision+1,updated=? WHERE id=? AND revision=? AND ${deleted}`).bind(now,id,row.revision).run();
@@ -54,6 +57,10 @@ export async function recycle(req,env,admin){
   }
   return Response.json({restored:true});
  }
+ await ensureLinks(db);
+ const noLinks=unlinked(kind,true);
+ const ready=await db.prepare('SELECT 1 WHERE '+noLinks).bind(id,id).first();
+ check(ready,'Linked customs cases or quotations remain. Restore the shipment or resolve these records first.',409);
  let revision=row.revision;
  if(outbound){
   // Only shipment-owned files are removed. Shared artwork and the print register are independent.
@@ -62,13 +69,13 @@ export async function recycle(req,env,admin){
   if(keys.length)check(env.POD,'Storage is unavailable. Restore the POD binding before deleting.',503);
   // Claim this revision before R2 deletion. A failed cleanup can be retried, never restored halfway.
   const claim=await db.prepare(`UPDATE shipments SET body=json_set(body,'$.deleted.purging',1),revision=revision+1
-   WHERE id=? AND revision=? AND ${deleted} AND ${noChild}`).bind(id,revision,id).run();
+   WHERE id=? AND revision=? AND ${deleted} AND ${noChild} AND ${noLinks}`).bind(id,revision,id,id,id).run();
   check(claim.meta.changes,'Delete later deliveries permanently first, then refresh the bin.',409);
   revision++;
   try{await purgeAttachments(env,id);for(const key of keys)await env.POD.delete(key)}
   catch{check(false,'File cleanup interrupted. Refresh and retry permanent deletion.',503)}
  }
- const result=await db.prepare(`DELETE FROM ${table} WHERE id=? AND revision=? AND ${deleted}`).bind(id,revision).run();
+ const result=await db.prepare(`DELETE FROM ${table} WHERE id=? AND revision=? AND ${deleted} AND ${noLinks}`).bind(id,revision,id,id).run();
  check(result.meta.changes,conflict,409);
  return Response.json({purged:true});
 }

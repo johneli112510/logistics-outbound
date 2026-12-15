@@ -1,3 +1,4 @@
+import {ensureRegister,freeNumbers,numberArgs,assignKeys} from './integrity.js';
 import {projectGuard,guardArgs} from './projects.js';
 import {shippingChoices,itemChoices} from '../public/saved-fields.js';
 import {check,draft} from './model.js';
@@ -11,11 +12,6 @@ export function numbers(s){
   s.invoiceNo ||= 'CI-'+s.orderNo+suffix;
   s.packingNo ||= 'PL-'+s.orderNo+suffix;
 }
-// Checked inside the INSERT/UPDATE itself so concurrent requests cannot claim the same reference.
-export const freeNumbers=`NOT EXISTS (SELECT 1 FROM shipments
-  WHERE id<>? AND json_extract(body,'$.deleted') IS NULL AND (
-  coalesce(nullif(json_extract(body,'$.invoiceNo'),''),'CI-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE OR
-  coalesce(nullif(json_extract(body,'$.packingNo'),''),'PL-'||json_extract(body,'$.orderNo'))=? COLLATE NOCASE))`;
 export function remember(s,prior={}){
   const sets=Object.fromEntries([...shippingChoices,...itemChoices,'hs','origin','uom','shipper','transportMode','clearingFrom','clearingTo'].map(k=>[k,new Set(prior[k]||[])]));
   const add=(k,v)=>{if(v)sets[k].add(v)};
@@ -60,15 +56,15 @@ export function edited(before,input){
       copy.orderedQty=old.orderedQty;
     }
   }
-  const s={...before,...data};numbers(s);s.choices=remember(s,remember(before,before.choices));return s
+  const s={...before,...data};assignKeys(s,before,input);numbers(s);s.choices=remember(s,remember(before,before.choices));return s
 }
 export async function insert(db,s,key,now,rootRevision=null){
-  numbers(s);s.choices=remember(s,s.choices);
+  await ensureRegister(db);assignKeys(s);numbers(s);s.choices=remember(s,s.choices);
   const parent=s.parentId||s.branchOf||null;
   const result=await db.prepare(`INSERT INTO shipments SELECT ?,?,1,?,? WHERE ${freeNumbers} AND ${projectGuard}
     AND (? IS NULL OR EXISTS(SELECT 1 FROM shipments WHERE id=? AND json_extract(body,'$.deleted') IS NULL AND (? IS NULL OR revision=?)))
     ON CONFLICT DO NOTHING`)
-    .bind(s.id,key,now,JSON.stringify(s),s.id,s.invoiceNo||null,s.packingNo||null,...guardArgs(s),parent,parent,rootRevision,rootRevision).run();
+    .bind(s.id,key,now,JSON.stringify(s),...numberArgs(s),...guardArgs(s),parent,parent,rootRevision,rootRevision).run();
   return result.meta.changes===1
 }
 // A later partial (even a restorable one) inherits the exact outstanding BOQ.

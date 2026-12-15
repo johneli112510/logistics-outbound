@@ -1,3 +1,4 @@
+import {ensureLinks,unlinked} from './link-guards.js';
 // Develop by eligioardales.app
 import {shipmentGroups,totals} from '../public/tracker-fields.js';
 import {check} from './model.js';
@@ -57,9 +58,10 @@ export async function inbound(req,db,actor,formJSON,notify){
  check(!s.deleted,'Inbound shipment deleted',404);
  if(!match[2]&&req.method==='DELETE'){
   check(Number(req.headers.get('If-Match'))===row.revision,'Shipment changed. Reopen it before deleting.',409);
-  const saved=await db.prepare('UPDATE inbound_shipments SET body=?,updated=?,revision=revision+1 WHERE id=? AND revision=?')
-   .bind(JSON.stringify({...s,deleted:{actor,at:now}}),now,id,row.revision).run();
-  check(saved.meta.changes,'Shipment changed. Reopen it before deleting.',409);
+  await ensureLinks(db);
+  const saved=await db.prepare('UPDATE inbound_shipments SET body=?,updated=?,revision=revision+1 WHERE id=? AND revision=? AND '+unlinked('inbound'))
+   .bind(JSON.stringify({...s,deleted:{actor,at:now}}),now,id,row.revision,id,id).run();
+  check(saved.meta.changes,'Refresh and move linked quotations and customs cases to the Recycle Bin first.',409);
   return Response.json({deleted:true});
  }
  if(!match[2]&&req.method==='GET')return Response.json({...s,id,revision:row.revision});
