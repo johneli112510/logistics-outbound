@@ -243,9 +243,9 @@ function outboundTabs(){
  const files=q('[data-attachments]');
  if(files&&q('[data-customs-link]'))files.append(q('[data-customs-link]'));
  tabs(app,'Outbound sections',[
-  ['Main',main],['Shipping',shipping],['Order lines',fold('lines')],['Order summary',fold('balance')],
+  ['Project',project],['Main',main],['Shipping',shipping],['Order lines',fold('lines')],['Order summary',fold('balance')],
   ['Samples',fold('samples')],['Truck allocations',trucks],['Artwork & signature',fold('art')],
-  ['Print',q('[data-print-options]')],['Project',project],['Documents',files],
+  ['Print',q('[data-print-options]')],['Documents',files],
   ['Providers',fold('providers')],['History',fold('history')]
  ],tabState,'outbound',first);
  if(shipping)tabs(shipping,'Shipping fields',[['Document details',q('[data-shipping-main]')],['Arabic print fields',fold('shipping-ar')]],tabState);
