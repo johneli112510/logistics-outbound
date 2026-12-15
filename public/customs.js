@@ -10,7 +10,7 @@ const root=document.querySelector('#customs'),msg=document.querySelector('#feedb
 enableCalendars(window);
 const $=s=>root.querySelector(s),params=new URLSearchParams(location.search);
 let link=params.get('outbound')||params.get('inbound')||'',busy=false,dirty=false,admin=false,actor='',items=[],current=null,filter='Active',lists={},draft={};
-const field=(title,k,v='',attrs='')=>'<label>'+e(title)+'<input name="'+k+'" value="'+e(v)+'" maxlength="240" '+attrs+'></label>';
+const field=(title,k,v='',attrs='')=>'<label>'+e(title)+'<input '+(['owner','coordinator'].includes(k)?'list="staff-choices" ':'')+'name="'+k+'" value="'+e(v)+'" maxlength="240" '+attrs+'></label>';
 const area=(label,k,v='')=>'<label class="wide">'+e(label)+'<textarea name="'+k+'" maxlength="1200">'+e(v)+'</textarea></label>';
 const opt=(k,label,v)=>'<option value="'+e(k)+'" '+(k===v?'selected':'')+'>'+e(label)+'</option>';
 const select=(title,k,values,v)=>'<label>'+e(title)+'<select name="'+k+'">'+values.map(x=>Array.isArray(x)?opt(...x,v):opt(x,x,v)).join('')+'</select></label>';

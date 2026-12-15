@@ -35,6 +35,11 @@ function plan(input){
  });
  return {supplier,po,reference,warehouse,eta,details:details(input.details),lines,history:[],stage:'Expected'};
 }
+function update(notify,s,id,revision,action){
+ const d=s.details||{};
+ notify?.({id:'inbound-'+id+'-'+revision,people:[d.orderedBy,d.manager,d.leader],
+  subject:'Inbound '+s.reference+' · '+action,text:[s.reference,s.po,d.project,s.supplier,s.eta&&'ETA '+s.eta.split('-').reverse().join('/'),action].filter(Boolean).join('\n')});
+}
 export async function inbound(req,db,actor,formJSON,notify){
  const path=new URL(req.url).pathname;
  const match=path.match(/^\/api\/inbound(?:\/([a-f0-9-]{36})(\/receive|\/details)?)?$/);
@@ -49,6 +54,7 @@ export async function inbound(req,db,actor,formJSON,notify){
   const s={...plan(await formJSON(req)),createdBy:actor},key=crypto.randomUUID();
   const saved=await db.prepare('INSERT INTO inbound_shipments VALUES(?,?,1,?,?) ON CONFLICT(reference) DO NOTHING').bind(key,s.reference,JSON.stringify(s),now).run();
   check(saved.meta.changes,'Inbound reference already exists',409);
+  update(notify,s,key,1,'Shipment created');
   return Response.json({...s,id:key,revision:1},{status:201});
  }
  check(id,'Unsupported inbound operation',405);
@@ -67,9 +73,13 @@ export async function inbound(req,db,actor,formJSON,notify){
  if(!match[2]&&req.method==='GET')return Response.json({...s,id,revision:row.revision});
  if(match[2]==='/details'&&req.method==='POST'){
   check(Number(req.headers.get('If-Match'))===row.revision,'Shipment changed. Reopen it before editing.',409);
-  s.details=details(await formJSON(req));
+  const before=JSON.stringify(s.details);
+  const input=await formJSON(req),prior=s.eta;
+  s.details=details(input);
+  if(input.eta!==undefined)s.eta=input.eta?date(input.eta,'expected arrival'):'';
   const saved=await db.prepare('UPDATE inbound_shipments SET body=?,updated=?,revision=revision+1 WHERE id=? AND revision=?').bind(JSON.stringify(s),now,id,row.revision).run();
   check(saved.meta.changes,'Shipment changed. Reopen it before editing.',409);
+  if(before!==JSON.stringify(s.details)||prior!==s.eta)update(notify,s,id,row.revision+1,prior!==s.eta?'ETA changed':'Details updated');
   return Response.json({...s,id,revision:row.revision+1});
  }
  check(match[2]==='/receive'&&req.method==='POST','Unsupported inbound operation',405);

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reports &amp; automation · Logistics Desk</title>
+<link rel="stylesheet" href="/desk.css"><link rel="stylesheet" href="/customs-nav.css"><link rel="stylesheet" href="/reports.css"></head>
+<body><header><div class="brand">Logistics Desk</div><a href="/">Outbound</a><a href="/inbound.html">Inbound</a><a href="/providers.html">Providers</a><a href="/customs.html">Customs</a><div class="staff-session"><span id="signed-in"></span><button type="button" id="logout">Log out</button><span role="alert"></span></div></header>
+<script src="/session.js" defer></script><main>
+<h1>Reports &amp; automation</h1>
+<p id="feedback" role="status" aria-live="polite"></p>
+<section id="downloads">
+<div class="bar"><p>Saved records across all projects, including drafts. Deleted records are excluded.</p><button data-report="all" class="primary">Download all · Excel</button></div>
+<div class="report-grid">
+<article class="panel"><h2>Outbound</h2><p>Deliveries, main and sample trucks, and registered document numbers.</p><button data-report="outbound">Download outbound</button></article>
+<article class="panel"><h2>Inbound</h2><p>Import Materials Tracker, item balances, receipt history and imported tracker rows.</p><button data-report="inbound">Download inbound</button> <a href="/tracker.html">Open tracker</a></article>
+<article class="panel"><h2>Providers &amp; quotations</h2><p>Quote comparisons, individual offers, awards, actual costs and provider directory.</p><button data-report="providers">Download providers</button></article>
+<article class="panel"><h2>Customs &amp; attestation</h2><p>Cases, task status, deadlines and active reminders. Includes archived cases.</p><button data-report="customs">Download customs</button></article>
+</div><p>Excel files download to your device. Notifications never include reports or attachments.</p></section>
+<section class="panel" id="automation" hidden><h2>Notification routing</h2>
+<p id="mode"></p><p>Outbound updates go to the project manager. Inbound updates go to the purchaser, project manager and team leader. Select the matching name in each form.</p>
+<h3>Personnel directory</h3><p id="directory-info"></p>
+<a download href="/personnel-template.csv">Download CSV template</a>
+<label>Upload replacement directory<input id="upload" type="file" accept=".csv,text/csv"></label>
+<p id="review"></p><div class="scroll" id="people"></div>
+<div class="actions"><button class="primary" id="apply" disabled>Replace directory</button><button id="cancel" disabled>Cancel</button></div></section>
+<section class="panel" id="activity" hidden><div class="bar"><h2>Latest 50 notifications</h2><button id="refresh">Refresh</button></div>
+<p>Relay accepted means the email service accepted a message. Preview entries are never sent later. Check unmatched names and recipient counts.</p>
+<div class="scroll" id="events"></div></section>
+<footer class="developer-credit">Develop by eligioardales.app · 0.4.11</footer></main><script type="module" src="/reports.js"></script></body></html>

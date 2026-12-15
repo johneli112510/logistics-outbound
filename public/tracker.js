@@ -1,6 +1,6 @@
 import {group} from './tabs.js';
 import {dateField,dateFormData,enableCalendars} from './date-input.js';
-import {displayDate} from './dates.js';
+import {displayDate,isoDate} from './dates.js';
 import {esc} from './documents.js';
 import {parse} from './csv.js';
 import {fields,totals} from './tracker-fields.js';
@@ -16,14 +16,15 @@ async function call(rows){
 const columns=[['po','PO'],['supplier','Supplier'],['item','Item'],['project','Project'],['eta','ETA'],['awb','AWB'],['aed','AED value'],['dutyEstimate','Est. duty'],['received','Received'],['storage','Storage'],['posted','Posted'],['released','Released']];
 function render(){
  const query=el('search').value.trim().toLowerCase();
- const filtered=records.filter(r=>['po','supplier','item','project','projectNo','awb'].some(k=>r[k].toLowerCase().includes(query)));
+ const filtered=records.filter(r=>['po','supplier','item','project','projectNo','awb'].some(k=>String(r[k]??'').toLowerCase().includes(query)));
  el('results').innerHTML='<table><thead><tr>'+columns.map(([,label])=>'<th>'+label+'</th>').join('')+'<th></th></tr></thead><tbody>'+filtered.map(r=>{
   const t=totals(r),data={...r,eta:displayDate(r.eta),received:displayDate(r.received),aed:t.aed?.toFixed(2),dutyEstimate:t.duty?.toFixed(2)};
   return '<tr>'+columns.map(([k])=>'<td>'+esc(data[k])+'</td>').join('')+'<td><button data-id="'+esc(r.id)+'">Open</button></td></tr>';
  }).join('')+'</tbody></table>';
 }
 async function refresh(){records=await call();render()}
-async function run(fn){try{el('feedback').textContent='';await fn()}catch(e){el('feedback').textContent=e.message}}
+let busy=false;
+async function run(fn){if(busy)return;busy=true;el('import').disabled=true;try{el('feedback').textContent='';await fn()}catch(e){el('feedback').textContent=e.message}finally{busy=false;el("import").disabled=false}}
 function edit(row={}){
  selected=row;
  const groups=[['Purchase order',0,9],['Project',9,13],['Logistics',13,19],['Receiving and storage',19,25]];
@@ -39,9 +40,15 @@ el('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
  await call([{...selected,...Object.fromEntries(dateFormData(e.target))}]);el('editor').close();await refresh();
 })};
 el('import').onchange=e=>run(async()=>{
- const file=e.target.files[0];if(!file)return;
+ const file=e.target.files[0];if(!file)return;e.target.value='';
+ if(file.size>3000000)throw Error('CSV exceeds 3 MB.');
  const rows=parse(await file.text(),['id','po','supplier'],['id',...fields.map(([k])=>k)],3000);
  if(rows.some(r=>!/^SMME-[0-9]+$/.test(r.id)||!(r.po||r.supplier||r.item)))throw Error('Use the converted SMME tracker CSV.');
+ for(const row of rows)for(const [k,label,type] of fields){
+  if(type==='date'&&row[k]?.includes('/')){
+   const date=isoDate(row[k]);if(!date)throw Error('Check '+label+' in '+row.id);row[k]=date;
+  }
+ }
  let added=0;
  for(let i=0;i<rows.length;i+=40)added+=(await call(rows.slice(i,i+40))).added;
  await refresh();el('feedback').textContent=added+' rows imported. Existing row IDs were skipped.';e.target.value='';

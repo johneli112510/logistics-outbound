@@ -1,0 +1,7 @@
+header a{color:white}header .staff-session{margin-inline-start:auto}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:15px}
+.report-grid article{margin:0}.report-grid p{min-height:3em}
+article a{margin-inline-start:12px}main a{color:#12664c}
+#feedback:not(:empty){background:#e8f3ed;padding:12px;border-left:4px solid #146044}
+#people{max-height:320px}#upload{margin-top:5px}label{margin:18px 0}button:disabled{opacity:.55;cursor:default}
+#mode{font-weight:600}td{overflow-wrap:anywhere;max-width:340px}

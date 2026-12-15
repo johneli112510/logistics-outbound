@@ -63,7 +63,7 @@ function shipmentDetails(s={}){
   if(type==='date')return dateField(label,'detail-'+key,saved[key]);
   if(type==='calculated')return '<label>'+label+'<input data-estimated-duty readonly value="'+(amounts.duty?.toFixed(2)??'')+'"></label>';
   if(type==='textarea')return '<label class="inbound-wide">'+label+'<textarea name="detail-'+key+'" rows="5" maxlength="3000">'+esc(saved[key])+'</textarea></label>';
-  return '<label>'+label+'<input name="detail-'+key+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" min="0" ':'')+'maxlength="240" value="'+esc(saved[key])+'"></label>';
+  return '<label>'+label+'<input '+(['orderedBy','manager','leader'].includes(key)?'list="staff-choices" ':'')+'name="detail-'+key+'" type="'+(type||'text')+'" '+(type==='number'?'step="any" min="0" ':'')+'maxlength="240" value="'+esc(saved[key])+'"></label>';
  }).join('')+'</div>'+(title==='Logistics details'&&amounts.aed!=null?'<p>AED value '+amounts.aed.toFixed(2)+'</p>':'')+
  (title==='Receiving and storage'&&received?'<p>Latest recorded receipt '+esc(displayDate(received))+'</p>':'')+'</details>').join('');
 }
@@ -93,7 +93,7 @@ function detail(s){
  if(shipment?.id!==s.id)sectionState={};
  shipment=s;
  const complete=s.stage==='Received';
- app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p><a class="link" href="/customs.html?inbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation</a></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,displayDate(s.eta)].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s)+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
+ app.innerHTML=button('list','← Inbound shipments')+'<div class="bar"><h1>'+esc(s.reference)+'</h1><span class="tag">'+esc(s.stage)+'</span>'+button('delete','Move to Recycle Bin')+'</div><p>Created by: <strong>'+esc(s.createdBy||'Not recorded')+'</strong></p><p><a class="link" href="/customs.html?inbound='+encodeURIComponent(s.id)+'">Customs &amp; attestation</a></p><p>'+[s.supplier,'PO '+s.po,s.warehouse,displayDate(s.eta)].filter(Boolean).map(esc).join(' · ')+'</p><form id="shipment-details">'+shipmentDetails(s).replace('<div class="grid">','<div class="grid">'+dateField('Expected arrival','eta',s.eta))+'<button type="submit">Save shipment details</button></form><form id="receive"><section class="panel">'+table(['Item','Description','Unit','Expected','Received','Outstanding',...(complete?[]:['Receive now'])],s.lines.map(l=>row([...[l.item,l.description,l.uom,l.expected,l.received,l.expected-l.received].map(esc),...(complete?[]:['<input aria-label="Receive '+esc(l.item)+'" name="qty" type="number" min="0" step="1" max="'+(l.expected-l.received)+'" value="0">'])])))+'</section>'+
  (complete?'':'<div class="grid">'+field('reference','Supplier delivery note')+field('date','Receipt date','date')+'</div><button class="primary">Record receipt</button>')+'</form><section class="panel" data-receipt-history><h2>Receipt history</h2>'+
  (s.history.length?table(['Date','Delivery note','Received items','Recorded by'],s.history.map(h=>row([esc(displayDate(h.date)),esc(h.reference),h.quantities.map((n,i)=>n?esc(s.lines[i].item)+' × '+n:'').filter(Boolean).join(', '),esc(h.actor)]))):'<p>No receipts recorded.</p>')+'</section>';
  inboundTabs();
@@ -125,7 +125,7 @@ app.addEventListener('submit',e=>{
    body.lines=[...form.querySelectorAll('.inbound-line')].map(el=>Object.fromEntries([...el.querySelectorAll('input')].map(i=>[i.name,i.type==='number'?Number(i.value):i.value])));
    detail(await request('',body));dirtyForms.clear();
   }else if(form.id==='shipment-details'){
-   redisplay(await request('/'+shipment.id+'/details',readDetails(data)),form);
+   redisplay(await request('/'+shipment.id+'/details',{...readDetails(data),eta:data.get('eta')||''}),form);
   }else redisplay(await request('/'+shipment.id+'/receive',{reference:data.get('reference'),date:data.get('date'),quantities:data.getAll('qty').map(Number)}),form);
  });
 });

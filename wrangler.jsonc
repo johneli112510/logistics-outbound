@@ -1,5 +1,6 @@
 {
   "name": "logistics-outbound",
+  "triggers": { "crons": ["0 4 * * *"] },
   "main": "src/worker.js",
   "compatibility_date": "2025-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },

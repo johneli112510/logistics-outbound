@@ -9,7 +9,9 @@ import {readIssued,archiveDownload} from '../public/issued-v1.js';
 import {recycle} from './recycle.js';
 import {login,logout,currentSession} from './session.js';
 import {staffAccounts} from './staff.js';
-import {notify} from './notifications.js';
+import {reportPage} from './reports.js';
+import {tracker} from './tracker.js';
+import {notify,automation} from './notifications.js';
 import {inbound} from './inbound.js';
 import {printRegister} from './print-register.js';
 import {pdfResource} from './pdf-resources.js';
@@ -61,6 +63,9 @@ async function route(req,env,ctx){
   if(p.startsWith(artworkPath+'/')&&method==='GET')return artwork(req,env.POD,p.slice('/api/shipments/'.length));
 
   check(db,'The Worker is missing its DB database binding.',503);
+  if(p==='/api/automation')return automation(req,env,admin,actor,formJSON);
+  if(p.startsWith('/api/reports/')&&method==='GET')return reportPage(db,p.slice('/api/reports/'.length),url.searchParams.get('after')||'');
+  if(p==='/api/inbound/tracker')return tracker(req,db,formJSON);
   if(p.startsWith('/api/recycle/'))return recycle(req,env,admin);
   if(p==='/api/customs'||p.startsWith('/api/customs/'))return customs(req,env,actor,admin,formJSON,ctx);
   if(p==='/api/providers'||p.startsWith('/api/providers/'))return providers(req,env,actor,admin,formJSON);
@@ -167,6 +172,9 @@ async function route(req,env,ctx){
     if(s.snapshot&&s.snapshot!==oldSnapshot)await env.POD.delete(s.snapshot);
     check(false,'Check duplicate project, order or document numbers. Keep registered trucks in their original positions and linked project references unchanged. Reload to check changes.',409)
   }
+  if(method==='PUT'&&previous.dispatch!==s.dispatch&&s.dispatch){
+    notify(env,ctx,{id:'outbound-'+s.id+'-'+(row.revision+1),people:[s.manager],subject:'Outbound '+s.orderNo+' · Dispatch date changed',text:[s.project,s.orderNo,'Dispatch '+s.dispatch.split('-').reverse().join('/')].join('\n')});
+  }
   if(['issue','dispatch','events','return-to-draft'].includes(op)){
     const status=s.events.at(-1).status;
     notify(env,ctx,{id:'outbound-'+s.id+'-'+(row.revision+1),people:[s.manager],
@@ -174,7 +182,7 @@ async function route(req,env,ctx){
   }
   return json({...s,revision:row.revision+1})
 }
-export default {async scheduled(event,env,ctx){await reminders(env,ctx)},async fetch(req,env,ctx){
+export default {async scheduled(event,env,ctx){await reminders(env,ctx);console.log('Customs reminder scan',env.CUSTOMS_EMAIL==='enabled'?'finished':'disabled')},async fetch(req,env,ctx){
  let res;try{res=await route(req,env,ctx)}catch(e){const path=new URL(req.url).pathname;
  if(!e.status)console.error('Logistics request failed',req.method,path,e.name,e.message);
  const message=path==='/api/shipments'&&req.method==='GET'?'Shipment list unavailable. Check the DB binding and the shipments table.':
