@@ -78,7 +78,8 @@ export async function logout(req,env){
 export async function login(req,env,read){
  const db=env.DB;
  const {username,password}=await read(req)||{};
- const name=typeof username==='string'?username.trim():'';
+ const typed=typeof username==='string'?username.trim():'';
+ const name=typed.includes('  ')&&!Object.hasOwn(accounts(env),typed)?typed.replace(/ +/g,' '):typed;
  check(name&&name.length<=256&&typeof password==='string'&&password.length<=1024,'Enter a username and password.',400);
  await setup(db);
  await staffTable(db);

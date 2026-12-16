@@ -34,7 +34,7 @@ export async function automation(req,env,admin,actor,read){
  if(req.method==='POST')check(admin,'Administrator required',403);
  await init(db);
  if(req.method==='POST'){
-  const data=await read(req),rows=personnel(data?.rows);
+  const data=await read(req),rows=data?.clear===true&&Array.isArray(data.rows)&&!data.rows.length?[]:personnel(data?.rows);
   check(Number.isSafeInteger(data.revision)&&data.revision>=0,'Invalid directory revision');
   const params=[JSON.stringify(rows),actor,new Date().toISOString()];
   const saved=data.revision===0?await db.prepare('INSERT INTO mail_directory VALUES(1,1,?,?,?) ON CONFLICT DO NOTHING').bind(...params).run():

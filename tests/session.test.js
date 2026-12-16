@@ -134,3 +134,28 @@ test('successful login does not clear other failures for the office',async()=>{
  assert.equal((await attempt('admin','incorrect')).status,401);
  assert.equal((await attempt('other','incorrect')).status,429);
 });
+test('Full name usernames support sign-in, password reset, disable and duplicate checks',async()=>{
+ const {call,login}=client(),admin=await login('admin','test-only-admin');
+ const account=(action,name,password='temporary-test')=>call('/api/staff-accounts',admin,{action,name,password});
+ assert.equal((await account('create',' Name  Surname ')).status,200);
+ assert.equal((await account('create','name surname')).status,409);
+ assert.equal((await account('create','Name Surname','short')).ok,false);
+ const c=await login('Name Surname','temporary-test');
+ assert.equal((await (await call('/api/my-account',c)).json()).name,'Name Surname');
+ assert.ok((await account('reset','Name Surname','updated-test')).ok);
+ await login('Name  Surname','updated-test');
+ assert.ok((await account('disable','Name Surname')).ok);
+ assert.equal((await call('/api/login','',{username:'Name Surname',password:'updated-test'})).status,401);
+});
+test('Shared contacts are editable by admin only and support removing the final contact',async()=>{
+ const {call,login}=client(),a=await login('admin','test-only-admin'),s=await login(),p='/api/automation';
+ const rows=[{name:'One Two',email:'first@example.org'}];
+ assert.equal((await call(p,s,{rows,revision:0})).status,403);
+ assert.ok((await call(p,a,{rows,revision:0})).ok);
+ const view=await (await call(p,s)).json();
+ assert.deepEqual(view.names,['One Two']);assert.equal(view.rows,undefined);
+ assert.equal((await call(p,a,{rows,revision:0})).status,409);
+ rows[0].email='new@example.org';
+ assert.deepEqual((await (await call(p,a,{rows,revision:1})).json()).rows,rows);
+ assert.deepEqual((await (await call(p,a,{rows:[],revision:2,clear:true})).json()).rows,[]);
+});

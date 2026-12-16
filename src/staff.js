@@ -29,8 +29,9 @@ export async function staffAccounts(req,env,read){
   return Response.json(results.map(r=>r.username===env.STAFF_ADMIN?{...r,self:true}:r));
  }
  check(req.method==='POST','Unsupported operation',405);
- const {name,password,action}=await read(req)||{};
- check(typeof name==='string'&&/^[a-zA-Z0-9_.-]{1,64}$/.test(name),'Enter a valid username');
+ const {name:raw,password,action}=await read(req)||{};
+ const name=typeof raw==='string'?raw.trim().replace(/ +/g,' '):'';
+ check(typeof name==='string'&&name.length<=64&&/^[a-zA-Z0-9_.-][a-zA-Z0-9_. '’-]*$/.test(name),'Use letters A–Z, numbers, spaces, apostrophes, dots, hyphens or underscores');
  const legacy=Object.keys(JSON.parse(env.STAFF_USERS||'{}'));
  const lower=name.toLowerCase();
  check(lower!==env.STAFF_ADMIN?.toLowerCase(),'Use My account for the administrator password',409);
