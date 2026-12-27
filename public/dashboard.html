@@ -2,7 +2,7 @@
 <title>Central dashboard · Logistics Desk</title><link rel="stylesheet" href="/desk.css"><link rel="stylesheet" href="/dashboard.css"></head>
 <body><header><div class="brand">Logistics Desk</div><a href="/">Outbound</a><a href="/inbound.html">Inbound</a><a href="/providers.html">Providers</a><a href="/customs.html">Customs</a><a href="/reports.html">Reports</a><a href="/recycle.html">Recycle Bin</a><div class="staff-session"><span id="signed-in"></span><button type="button" id="logout">Log out</button><span role="alert"></span></div></header>
 <script src="/session.js" defer></script>
-<main><div class="bar"><div><div class="eyebrow">OPERATIONS &nbsp; / &nbsp; BUILD 0.7.2</div><h1>Central logistics dashboard</h1><div id="stamp" role="status">Loading saved records…</div></div><button id="refresh">↻ Refresh</button></div>
+<main><div class="bar"><div><div class="eyebrow">OPERATIONS &nbsp; / &nbsp; BUILD 0.7.4</div><h1>Central logistics dashboard</h1><div id="stamp" role="status">Loading saved records…</div></div><button id="refresh">↻ Refresh</button></div>
 <p id="error" role="alert"></p>
 <div class="filter"><label for="search">Search across modules</label><input type="search" id="search" placeholder="Project, order, truck, PO, supplier or staff name"><button id="reset">Clear filters</button></div>
 <section aria-label="Operational totals" id="cards"></section>
@@ -12,5 +12,21 @@
 <button id="download" class="primary" disabled>Download Excel</button></div></div>
 <p id="hint"></p><div class="scroll"><table><thead><tr><th>Reference</th><th>Project / details</th><th>Status</th><th>Date</th><th>Attention</th><th>Responsible</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="bar" id="paging"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></div>
+<dialog id="compose" aria-labelledby="mail-title">
+<div class="bar"><h2 id="mail-title">Prepare notification</h2><button id="dismiss">Close</button></div>
+<p>Review the saved shipment details. Send from your email app. No attachments are included.</p>
+<form id="letter">
+<fieldset id="editor">
+<legend>Stakeholders</legend><p id="unmatched"></p>
+<label>Find a contact<input id="lookup" type="search" placeholder="Search by name"></label>
+<div id="choices"></div><p id="selection"></p>
+<label>Subject<input id="subject" required maxlength="200"></label>
+<label>Message<textarea id="body" rows="8" maxlength="3000" required></textarea></label>
+<button class="primary" id="preview">Review email</button></fieldset>
+</form>
+<section id="review" hidden>
+<p id="addresses"></p><strong id="headline"></strong><pre id="message"></pre>
+<div class="actions"><button id="change">Edit</button><button id="copy">Copy email details</button><a id="launch">Open email app</a></div>
+</section><p id="feedback" role="status"></p></dialog>
 <footer class="developer-credit"><a href="https://eligioardales.app">Develop by eligioardales.app</a></footer></main>
 <script type="module" src="/dashboard.js"></script></body></html>

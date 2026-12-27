@@ -220,9 +220,13 @@ function selectedIndexes(){
  if(!indexes.length)throw Error('Select at least one truck to preview or print.');
  return indexes;
 }
+function officeControls(){
+ const kinds=[2,1,3,...(['Draft','Issued'].includes(s.stage)?[0]:[])];
+ return '<fieldset><legend>Editable copy</legend><label>Document<select id="office-kind">'+kinds.map(n=>'<option value="'+n+'">'+(docs[n]||'Delivery receipt')+'</option>').join('')+'</select></label><div class="actions">'+btn('word','Download Word (.docx)')+btn('excel','Download Excel (.xlsx)')+'</div><small>Unsigned copy without artwork. Numbers are not reserved. Edits and totals do not sync or recalculate. Use Print for the official layout.</small></fieldset>';
+}
 function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'+
  (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
- '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Import each sheet in Draft under Truck allocations. To keep the original file, attach it under Delivery documents as Truck map. Loading lists print in English.</p>'}
+ '<p><a href="/Truck-Mapping-Template.xlsx" download>Download truck map (Excel)</a> · Import each sheet in Draft under Truck allocations. To keep the original file, attach it under Delivery documents as Truck map. Loading lists print in English.</p>'+officeControls()}
 function output(s,n,idx){return n===3?receipt(s,printLanguage):n===0?documentHTML(s,n,idx):companyForm(s,n===2,printLanguage)}
 function editor(){const separate=s.branchType==='Sample';return choiceLists()+'<section class="panel" data-main><h2>Delivery details</h2>'+grid(s.parentId||s.branchOf?['project','manager','customer','kind',...(s.parentId?[]:['currency']),'dispatch','eta']:['orderNo','projectCode','project','manager','customer','kind','currency','dispatch','eta'],s)+'</section><details '+(separate?'open ':'')+'data-fold="shipping"><summary>Shipping and document details</summary><div data-shipping-main>'+
  '<fieldset><legend>Invoice and packing list header</legend>'+grid(['consignee','contact','shipper','po','invoiceLPO','clientNo','orderDate','issued','destination','terms','goods'],s)+'</fieldset>'+
@@ -311,8 +315,9 @@ async function saveDraft(){
  s=await api(s.id?'/'+s.id:'',s.id?'PUT':'POST',payload);dirty=false;syncRow();
  await refreshChoices()
 }
-async function printDoc(n,idx,clean=false){
- if(!s.snapshot&&(n===1||n===2)){const {readyArtwork}=await import('./forms.js');await readyArtwork()}
+async function printDoc(n,idx,clean=false,format='',source=s){
+ const s=source;
+ if(!format&&!s.snapshot&&(n===1||n===2)){const {readyArtwork}=await import('./forms.js');await readyArtwork()}
  const indexes=idx==null?selectedIndexes():[idx];
  const slot=printLanguage==='ar'?n+1:n===3?5:n-1;
  let archive=null,renderIssued;
@@ -372,7 +377,7 @@ async function printDoc(n,idx,clean=false){
    const trucks=scope.split(',').map(i=>truckRoster(s)[Number(i)].label).join(', ');
    const truckNumber=scope.includes(',')?'':s.trucks[Number(scope)]?.[['','packingNo','invoiceNo','receiptNo'][n]];
    const suggested=previous?.number||truckNumber||(sequence.base?sequence.base+'.'+String(sequence.next).padStart(2,'0'):'');
-   const input=window.prompt(titles[n]+' · '+trucks+' — enter your manual number. Keep the same number for a copy.',suggested);
+   const input=window.prompt((format?'Editable copy (number not reserved) · ':'')+titles[n]+' · '+trucks+' — enter your manual number. Keep the same number for a copy.',suggested);
    if(input===null)return;
    const number=input.trim();
    if(!number||number.length>60)throw Error('Enter a manual document number of 1–60 characters.');
@@ -389,6 +394,11 @@ async function printDoc(n,idx,clean=false){
     const text=group.querySelector('text');if(text){group.replaceChildren(text);text.textContent=invoice.number}
    }
   }
+ }
+ if(format){
+  const {downloadOffice}=await import('./office.js');
+  downloadOffice(fragments,format,[docs[n]||'Delivery receipt',entries[0]?.number||refs?.[0]||s.orderNo].join(' '));
+  return;
  }
  paper.replaceChildren(...fragments);
  const URLs=[...new Set([...paper.querySelectorAll('image')].map(el=>el.getAttribute('href')).filter(Boolean))];
@@ -517,6 +527,13 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   const line=s.lines.findIndex(l=>!!l.sample===samples);
   if(line<0)throw Error(samples?'Add a sample under Delivery samples first.':'Add an order line under Order lines first.');
   t.loads.push({line,qty:1});dirty=true}
+ if(a==='word'||a==='excel'){
+  const n=Number(document.querySelector('#office-kind').value);
+  if(s.stage==='Draft'&&n)checkDocument();
+  const copy=structuredClone(s);
+  if(n&&s.stage==='Draft')for(const l of copy.lines)l.price=unitPrice(l.price);
+  await printDoc(n,null,true,a,copy);return
+ }
  if(a==='preview'){
   checkDocument();previewType=i;const dialog=document.querySelector('#draftPreview');
   dialog.querySelector('h2').textContent=(docs[i]||'Delivery receipt')+' · Draft preview';
