@@ -11,7 +11,7 @@ export function zip(files){
  let offset=0,length=0;
  const bytes=(...fields)=>new Uint8Array(fields.flatMap(([v,n])=>Array.from({length:n},(_,i)=>(v>>>(8*i))&255)));
  for(const [path,xml] of Object.entries(files)){
-  const name=encode(path),data=encode(xml);
+  const name=encode(path),data=xml instanceof Uint8Array?xml:encode(xml);
   let sum=-1;
   for(const b of data)sum=(sum>>>8)^crcTable[(sum^b)&255];
   const info=[[20,2],[0,2],[0,2],[0,2],[33,2],[~sum,4],[data.length,4],[data.length,4],[name.length,2],[0,2]];

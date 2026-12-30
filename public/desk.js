@@ -222,7 +222,7 @@ function selectedIndexes(){
 }
 function officeControls(){
  const kinds=[2,1,3,...(['Draft','Issued'].includes(s.stage)?[0]:[])];
- return '<fieldset><legend>Editable copy</legend><label>Document<select id="office-kind">'+kinds.map(n=>'<option value="'+n+'">'+(docs[n]||'Delivery receipt')+'</option>').join('')+'</select></label><div class="actions">'+btn('word','Download Word (.docx)')+btn('excel','Download Excel (.xlsx)')+'</div><small>Unsigned copy without artwork. Numbers are not reserved. Edits and totals do not sync or recalculate. Use Print for the official layout.</small></fieldset>';
+ return '<fieldset><legend>Word and Excel</legend><label>Document<select id="office-kind">'+kinds.map(n=>'<option value="'+n+'">'+(docs[n]||'Delivery receipt')+'</option>').join('')+'</select></label><label>Office layout<select id="office-layout"><option value="exact">Match print • fixed A4 pages</option><option value="edit">Match print • editable text boxes</option><option value="plain">Editable tables • no artwork</option></select></label><div class="actions">'+btn('word' ,'Download Word (.docx)')+btn('excel','Download Excel (.xlsx)')+'</div><small>A4 copies include the print artwork, including any selected stamp and signature. Share only with authorized recipients. Check edits in Print Preview. Loading lists use plain tables. Exports do not register numbers or update saved records.</small></fieldset>';
 }
 function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'+
  (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
@@ -317,7 +317,7 @@ async function saveDraft(){
 }
 async function printDoc(n,idx,clean=false,format='',source=s){
  const s=source;
- if(!format&&!s.snapshot&&(n===1||n===2)){const {readyArtwork}=await import('./forms.js');await readyArtwork()}
+ if(!s.snapshot&&(n===1||n===2)){const {readyArtwork}=await import('./forms.js');await readyArtwork()}
  const indexes=idx==null?selectedIndexes():[idx];
  const slot=printLanguage==='ar'?n+1:n===3?5:n-1;
  let archive=null,renderIssued;
@@ -396,6 +396,12 @@ async function printDoc(n,idx,clean=false,format='',source=s){
   }
  }
  if(format){
+  const layout=document.querySelector('#office-layout').value;
+  if(n&&layout!=='plain'){
+   const {saveA4}=await import('./office-a4.js');
+   await saveA4(fragments,format,layout,[docs[n]||'Delivery receipt',entries[0]?.number||s.orderNo].join(' '));
+   return;
+  }
   const {downloadOffice}=await import('./office.js');
   downloadOffice(fragments,format,[docs[n]||'Delivery receipt',entries[0]?.number||refs?.[0]||s.orderNo].join(' '));
   return;
