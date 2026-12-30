@@ -44,5 +44,5 @@ export async function health(env){
  add(env.DAILY_BACKUP==='enabled'?'pass':'review','Daily backup',env.DAILY_BACKUP==='enabled'?'Enabled. Confirm daily execution in Worker logs.':'Off. Schedule manual copies or enable after a drill.');
  const mail=env.MAIL_AUTOMATION==='enabled'||env.CUSTOMS_EMAIL==='enabled';
  add(mail?'review':'pass','Email automation',mail?'An email flag is enabled. Review before testing.':'Shipment and customs mail disabled.');
- return Response.json({version:'0.7.6',at:dubaiTime(new Date()),checks});
+ return Response.json({version:'0.7.7',at:dubaiTime(new Date()),checks});
 }

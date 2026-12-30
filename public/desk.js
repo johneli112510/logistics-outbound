@@ -222,7 +222,7 @@ function selectedIndexes(){
 }
 function officeControls(){
  const kinds=[2,1,3,...(['Draft','Issued'].includes(s.stage)?[0]:[])];
- return '<fieldset><legend>Word and Excel</legend><label>Document<select id="office-kind">'+kinds.map(n=>'<option value="'+n+'">'+(docs[n]||'Delivery receipt')+'</option>').join('')+'</select></label><label>Office layout<select id="office-layout"><option value="exact">Match print • fixed A4 pages</option><option value="edit">Match print • editable text boxes</option><option value="plain">Editable tables • no artwork</option></select></label><div class="actions">'+btn('word' ,'Download Word (.docx)')+btn('excel','Download Excel (.xlsx)')+'</div><small>A4 copies include the print artwork, including any selected stamp and signature. Share only with authorized recipients. Check edits in Print Preview. Loading lists use plain tables. Exports do not register numbers or update saved records.</small></fieldset>';
+ return '<fieldset><legend>Word and Excel</legend><label>Document<select id="office-kind">'+kinds.map(n=>'<option value="'+n+'">'+(docs[n]||'Delivery receipt')+'</option>').join('')+'</select></label><label>Office layout<select id="office-layout"><option value="native">Editable Word tables / Excel cells with artwork</option><option value="exact">Print only • fixed page image (not editable)</option><option value="plain">Editable tables • no artwork</option></select></label><div class="actions">'+btn('word' ,'Download Word (.docx)')+btn('excel','Download Excel (.xlsx)')+'</div><small>Edit text directly in the table or cells. The letterhead, stamp and signature remain images. Layout may shift. Share only with authorized recipients. Check edits in Print Preview. Loading lists use plain tables. Exports do not register numbers or update saved records.</small></fieldset>';
 }
 function languageControl(){return truckSelection()+'<label>Document grouping<select id="print-group"><option value="separate">Separate documents per truck</option><option value="combined" '+(combined?'selected':'')+'>One consolidated set for checked trucks</option></select></label><label>Print language<select id="print-language"><option value="en">English</option><option value="ar" '+(printLanguage==='ar'?'selected':'')+'>العربية</option></select></label>'+
  (['Draft','Issued'].includes(s.stage)?btn('print','Print loading list',0):'')+
@@ -397,6 +397,11 @@ async function printDoc(n,idx,clean=false,format='',source=s){
  }
  if(format){
   const layout=document.querySelector('#office-layout').value;
+  if(n&&layout==='native'){
+   const {downloadNative}=await import('./office-native.js');
+   await downloadNative(fragments,format,[docs[n]||'Delivery receipt',entries[0]?.number||s.orderNo].join(' '));
+   return;
+  }
   if(n&&layout!=='plain'){
    const {saveA4}=await import('./office-a4.js');
    await saveA4(fragments,format,layout,[docs[n]||'Delivery receipt',entries[0]?.number||s.orderNo].join(' '));

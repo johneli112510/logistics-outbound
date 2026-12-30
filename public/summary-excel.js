@@ -63,14 +63,14 @@ export function workbook(model,unsaved=false){
  const b=sheet('Deliveries · '+model.project,note,['Delivery and status','Destination','Main truck','Vehicle number','Dispatch date'],[28,48,22,24,23],truckRows,[2],1);
  return excelBook([['Order summary',a],['Deliveries',b]]);
 }
-export function excelBook(pages){
+export function excelBook(pages,art=null){
  const links=items=>'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+items.map(([type,target],i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>').join('')+'</Relationships>';
  const paths=pages.map((_,i)=>'worksheets/sheet'+(i+1));
  return zip({
- '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+['workbook',...paths,'styles'].map(path=>'<Override PartName="/xl/'+path+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+(path==='workbook'?'sheet.main':path==='styles'?'styles':'worksheet')+'+xml"/>').join('')+'</Types>',
+ '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+(art?.types||'')+['workbook',...paths,'styles'].map(path=>'<Override PartName="/xl/'+path+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+(path==='workbook'?'sheet.main':path==='styles'?'styles':'worksheet')+'+xml"/>').join('')+'</Types>',
  '_rels/.rels':links([['officeDocument','xl/workbook.xml']]),
  'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets>'+pages.map(([name],i)=>'<sheet name="'+xml(name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
  'xl/_rels/workbook.xml.rels':links([...paths.map(path=>['worksheet',path+'.xml']),['styles','styles.xml']]),
- 'xl/styles.xml':styles,...Object.fromEntries(pages.map(([,body],i)=>['xl/'+paths[i]+'.xml',body]))
+ 'xl/styles.xml':art?.styles||styles,...art?.files,...Object.fromEntries(pages.map(([,body],i)=>['xl/'+paths[i]+'.xml',body]))
  });
 }

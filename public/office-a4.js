@@ -10,7 +10,7 @@ const px=(el,k)=>Number(el.getAttribute(k));
 const asData=blob=>new Promise((resolve,reject)=>{
  const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
 });
-async function embedded(src){
+export async function embedded(src){
  if(/^data:image\/(png|jpeg);base64,/i.test(src))return src;
  if(!/^\/(smme-letterhead\.png|api\/shipments\/artwork\/(letterheadImage|stampImage|signatureImage)\/[a-f0-9-]{36}\.(png|jpg))$/.test(src))throw Error('Unsupported print artwork. Check the print preview.');
  const r=await fetch(src,{redirect:'error'});

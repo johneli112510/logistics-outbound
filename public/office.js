@@ -73,37 +73,42 @@ export function collect(fragments){
  return pages;
 }
 const wordNS='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-export function word(pages){
+export function word(pages,art=null){
  const borders='<w:tcBorders>'+['top','left','bottom','right'].map(side=>'<w:'+side+' w:val="single" w:sz="4" w:color="606E69"/>').join('')+'</w:tcBorders>';
  function cell({start,end,value,bold,border}){
   start=Math.round(start*.6);end=Math.round(end*.6);
   const rtl=/[\u0600-\u06ff]/.test(value);
   return '<w:tc><w:tcPr><w:tcW w:w="'+(end-start)*173+'" w:type="dxa"/><w:gridSpan w:val="'+(end-start)+'"/>'+(border?borders:'')+(bold&&border?'<w:shd w:fill="E3EFEA"/>':'')+'</w:tcPr><w:p><w:pPr>'+(rtl?'<w:bidi/>':'')+'<w:spacing w:before="18" w:after="18"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>'+(bold?'<w:b/><w:bCs/>':'')+'<w:sz w:val="16"/><w:szCs w:val="16"/>'+(rtl?'<w:rtl/>':'')+'</w:rPr><w:t xml:space="preserve">'+xml(value)+'</w:t></w:r></w:p></w:tc>';
  }
- const body=pages.map(rows=>'<w:tbl><w:tblPr><w:tblW w:w="10380" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+'<w:gridCol w:w="173"/>'.repeat(60)+'</w:tblGrid>'+rows.map(r=>'<w:tr><w:trPr><w:cantSplit/></w:trPr>'+r.map(cell).join('')+'</w:tr>').join('')+'</w:tbl>').join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+ const body=pages.map(rows=>'<w:tbl><w:tblPr><w:tblW w:w="10380" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+'<w:gridCol w:w="173"/>'.repeat(60)+'</w:tblGrid>'+rows.map(r=>r.art?art.wordRow(r.art):'<w:tr><w:trPr><w:cantSplit/></w:trPr>'+r.map(cell).join('')+'</w:tr>').join('')+'</w:tbl>').join('<w:p><w:pPr><w:spacing w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>');
  return new Blob([zip({
- '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+ ...art?.files,
+ '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+(art?.types||'')+'</Types>',
  '_rels/.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
- 'word/document.xml':'<w:document xmlns:w="'+wordNS+'"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="650" w:right="720" w:bottom="650" w:left="720" w:header="300" w:footer="300" w:gutter="0"/></w:sectPr></w:body></w:document>'
+ 'word/document.xml':'<w:document xmlns:w="'+wordNS+'" '+(art?.namespaces||'')+'><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="'+(art?240:650)+'" w:right="720" w:bottom="'+(art?240:650)+'" w:left="720" w:header="300" w:footer="300" w:gutter="0"/></w:sectPr></w:body></w:document>'
  })],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
 const column=n=>n>0?column(Math.floor((n-1)/26))+String.fromCharCode(65+(n-1)%26):'';
-export function workbook(pages){
+export function workbook(pages,art=null){
  return excelBook(pages.map((rows,i)=>{
   const edges=[...new Set(rows.flatMap(r=>r.flatMap(c=>[c.start,c.end])))].sort((a,b)=>a-b);
-  const cols=edges.slice(1).map((x,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(x-edges[j])*1.32+'" customWidth="1"/>').join('');
+  const cols=edges.slice(1).map((x,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(x-edges[j])*(art?1.04:1.32)+'" customWidth="1"/>').join('');
   const merges=[];
   const data=rows.map((r,j)=>{
-   const height=Math.max(18,...r.map(c=>16*Math.ceil(c.value.length/Math.max(1,(c.end-c.start)*1.04))+5));
-   const cells=r.map(c=>{
+   if(r.art){
+    r.art.row=j;
+    merges.push('<mergeCell ref="A'+(j+1)+':'+column(edges.length-1)+(j+1)+'"/>');
+   }
+   const height=r.art?r.art.h+5:Math.max(18,...r.map(c=>16*Math.ceil(c.value.length/Math.max(1,(c.end-c.start)*1.04))+5));
+   const cells=r.art?'<c r="A'+(j+1)+'"/>':r.map(c=>{
     const left=edges.indexOf(c.start)+1,right=edges.indexOf(c.end),ref=column(left)+(j+1);
     if(right>left)merges.push('<mergeCell ref="'+ref+':'+column(right)+(j+1)+'"/>');
-    return '<c r="'+ref+'" s="'+(c.bold?(c.border?1:2):0)+'" t="inlineStr"><is><t xml:space="preserve">'+xml(c.value)+'</t></is></c>';
+    return '<c r="'+ref+'" s="'+(art?(c.border?(c.bold?1:3):c.bold?2:0):(c.bold?(c.border?1:2):0))+'" t="inlineStr"><is><t xml:space="preserve">'+xml(c.value)+'</t></is></c>';
    }).join('');
    return '<row r="'+(j+1)+'" ht="'+Math.min(409,height)+'" customHeight="1">'+cells+'</row>';
   }).join('');
-  return ['Page '+(i+1),'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>'+cols+'</cols><sheetData>'+data+'</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells>':'')+'<printOptions horizontalCentered="1" gridLines="1"/><pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/></worksheet>'];
- }));
+  return ['Page '+(i+1),'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols>'+cols+'</cols><sheetData>'+data+'</sheetData>'+(merges.length?'<mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells>':'')+'<printOptions horizontalCentered="1" gridLines="'+(art?0:1)+'"/><pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>'+(art?art.drawing(i):'')+'</worksheet>'];
+ }),art);
 }
 export function downloadOffice(fragments,format,title){
  const pages=collect(fragments),doc=format==='word';
